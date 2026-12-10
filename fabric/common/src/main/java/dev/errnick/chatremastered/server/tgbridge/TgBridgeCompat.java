@@ -1,6 +1,7 @@
 package dev.errnick.chatremastered.server.tgbridge;
 
 import dev.errnick.chatremastered.server.ChatRemasteredState;
+import dev.errnick.chatremastered.tcp.ImageTcpServer;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.server.MinecraftServer;
 
@@ -181,7 +182,7 @@ public final class TgBridgeCompat {
     public static void onImageSent(String imageId, String senderName, String caption, byte[] fileBytes,
                                     String fileName, String replyToSenderName, String groupId, int groupCount) {
 
-        if (FabricLoader.getInstance().isModLoaded("tgphotobridge")) {
+        if (ImageTcpServer.hasExternalImageListeners()) {
             return;
         }
         if (!STATE.available) {

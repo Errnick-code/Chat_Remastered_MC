@@ -42,6 +42,12 @@ public final class ChatSelection {
         return anchorLine != focusLine || anchorCol != focusCol;
     }
 
+    public static void tickGlobal(Minecraft mc) {
+        if ((anchorLine >= 0 || focusLine >= 0) && !(mc.gui.screen() instanceof ChatScreen)) {
+            clear();
+        }
+    }
+
     public static boolean handlePress(double mouseX, double mouseY) {
         if (!isEnabled()) return false;
         if (hasSelection()) {

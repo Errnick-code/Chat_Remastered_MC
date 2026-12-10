@@ -2,6 +2,7 @@ package dev.errnick.chatremastered.server.tgbridge;
 
 import dev.errnick.chatremastered.network.packet.ReplyChatPacket;
 import dev.errnick.chatremastered.server.ChatRemasteredState;
+import dev.errnick.chatremastered.tcp.ImageTcpServer;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -72,7 +73,6 @@ final class TgIncomingListener {
         state.putIncomingMessage(tgMessageId, senderName, effectiveText);
 
         if (hasMedia(messageClass, message)) {
-            eventClass.getMethod("setCancelled", boolean.class).invoke(event, true);
             return;
         }
 
@@ -90,6 +90,9 @@ final class TgIncomingListener {
         }
 
         if (hasMedia(replyClass, replyToMessage)) {
+            if (!ImageTcpServer.hasExternalImageListeners()) {
+                return;
+            }
             String replySenderName = resolveReplySenderName(state, replyClass, replyToMessage, replyMessageId);
 
             MinecraftServer server = ChatRemasteredState.currentServer;

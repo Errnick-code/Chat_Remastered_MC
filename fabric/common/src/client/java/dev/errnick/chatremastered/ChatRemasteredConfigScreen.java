@@ -81,6 +81,22 @@ public final class ChatRemasteredConfigScreen {
                 .build());
 
         chat.addEntry(entryBuilder
+                .startBooleanToggle(Component.translatable("chat-remastered.ping_label"),
+                        ChatRemasteredConfig.getPingEnabled())
+                .setDefaultValue(true)
+                .setTooltip(Component.translatable("chat-remastered.ping_tooltip"))
+                .setSaveConsumer(ChatRemasteredConfig::setPingEnabled)
+                .build());
+
+        chat.addEntry(entryBuilder
+                .startBooleanToggle(Component.translatable("chat-remastered.ping_no_at_label"),
+                        ChatRemasteredConfig.getPingWithoutAt())
+                .setDefaultValue(true)
+                .setTooltip(Component.translatable("chat-remastered.ping_no_at_tooltip"))
+                .setSaveConsumer(ChatRemasteredConfig::setPingWithoutAt)
+                .build());
+
+        chat.addEntry(entryBuilder
                 .startBooleanToggle(Component.translatable("chat-remastered.group_identical_label"),
                         ChatRemasteredConfig.getGroupIdenticalMessages())
                 .setDefaultValue(false)
@@ -165,6 +181,15 @@ public final class ChatRemasteredConfigScreen {
                         : Component.translatable("chat-remastered.screenshots_panel_side_right"))
                 .setTooltip(Component.translatable("chat-remastered.screenshots_panel_side_tooltip"))
                 .setSaveConsumer(ChatRemasteredConfig::setScreenshotsPanelOnLeft)
+                .build());
+
+        photo.addEntry(entryBuilder
+                .startSelector(Component.translatable("chat-remastered.date_format_label"),
+                        new Integer[]{0, 1, 2, 3, 4}, ChatRemasteredConfig.getDateFormatMode())
+                .setDefaultValue(0)
+                .setNameProvider(v -> Component.literal(ChatRemasteredConfig.DATE_FORMATS[v]))
+                .setTooltip(Component.translatable("chat-remastered.date_format_tooltip"))
+                .setSaveConsumer(ChatRemasteredConfig::setDateFormatMode)
                 .build());
 
         return builder.build();

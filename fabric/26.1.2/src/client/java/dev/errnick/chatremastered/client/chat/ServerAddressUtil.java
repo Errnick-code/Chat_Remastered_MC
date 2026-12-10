@@ -14,6 +14,12 @@ import java.util.regex.Pattern;
 
 public final class ServerAddressUtil {
 
+    private static final java.util.Set<String> CR_FILE_EXT = java.util.Set.of(
+            "png", "jpg", "jpeg", "gif", "webp", "bmp", "tga", "tif", "tiff", "avif", "heic", "jfif",
+            "txt", "log", "json", "yml", "yaml", "toml", "xml", "html", "htm", "ini", "cfg", "md",
+            "zip", "rar", "7z", "gz", "jar", "dat", "nbt", "class", "java", "py", "sh", "bat", "ps1",
+            "mp4", "mp3", "wav", "ogg", "ttf", "otf", "exe", "dll", "js", "css");
+
     private static final Pattern ADDRESS_PATTERN = Pattern.compile(
             "(?i)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,24}(?::\\d{1,5})?"
                     + "|(?:\\d{1,3}\\.){3}\\d{1,3}(?::\\d{1,5})?");
@@ -31,9 +37,12 @@ public final class ServerAddressUtil {
             int start = matcher.start();
             if (start > 0) {
                 char prev = text.charAt(start - 1);
-                if (Character.isLetterOrDigit(prev) || prev == '.' || prev == '-' || prev == '@' || prev == '/') {
+                if (Character.isLetterOrDigit(prev) || prev == '.' || prev == '-' || prev == '@' || prev == '/' || prev == '_' || prev == '\\') {
                     continue;
                 }
+            }
+            if (CR_FILE_EXT.contains(cr$extension(candidate))) {
+                continue;
             }
             if (isValidAddress(candidate)) {
                 return candidate;
@@ -81,6 +90,19 @@ public final class ServerAddressUtil {
             minecraft.disconnectFromWorld(net.minecraft.client.multiplayer.ClientLevel.DEFAULT_QUIT_MESSAGE);
         }
         ConnectScreen.startConnecting(safeParent, minecraft, serverAddress, data, false, null);
+    }
+
+    private static String cr$extension(String candidate) {
+        int dot = candidate.lastIndexOf('.');
+        if (dot < 0 || dot == candidate.length() - 1) {
+            return "";
+        }
+        String ext = candidate.substring(dot + 1).toLowerCase(java.util.Locale.ROOT);
+        int colon = ext.indexOf(':');
+        if (colon >= 0) {
+            ext = ext.substring(0, colon);
+        }
+        return ext;
     }
 
     private static boolean isValidIpv4(String host) {

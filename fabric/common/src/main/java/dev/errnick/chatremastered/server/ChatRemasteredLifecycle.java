@@ -123,8 +123,7 @@ public final class ChatRemasteredLifecycle {
 
             Thread thread = new Thread(() -> {
                 try {
-
-                    Thread.sleep(2000L);
+                    Thread.sleep(250L);
                 } catch (InterruptedException e) {
                     return;
                 }
@@ -132,7 +131,15 @@ public final class ChatRemasteredLifecycle {
                         ServerPlayNetworking.send(player, new ServerHelloPacket(ModProtocol.MOD_PROTOCOL_VERSION)));
 
                 try {
-                    Thread.sleep(10_000L);
+                    Thread.sleep(1750L);
+                } catch (InterruptedException e) {
+                    return;
+                }
+                server.execute(() ->
+                        ServerPlayNetworking.send(player, new ServerHelloPacket(ModProtocol.MOD_PROTOCOL_VERSION)));
+
+                try {
+                    Thread.sleep(8_000L);
                 } catch (InterruptedException e) {
                     return;
                 }

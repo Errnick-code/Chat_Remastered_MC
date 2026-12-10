@@ -205,7 +205,7 @@ public final class DebugCommands {
             chat.addClientSystemMessage(Component.literal("§8[Chat Remastered] §aUpload token: §freceived (" + token.length() + " chars)"));
         }
 
-        chat.addClientSystemMessage(Component.literal("§8[Chat Remastered] §7TCP " + host + ":" + port + " — pinging..."));
+        chat.addClientSystemMessage(Component.literal("§8[Chat Remastered] §7TCP ping..."));
         Thread thread = new Thread(() -> {
             long start = System.currentTimeMillis();
             boolean ok = TcpImageClient.ping();
@@ -216,7 +216,7 @@ public final class DebugCommands {
                     chat.addClientSystemMessage(Component.literal("§8[Chat Remastered] §aTCP: §aOK §7(" + ms + "ms)"));
                     chat.addClientSystemMessage(Component.literal("§8[Chat Remastered] §a✔ " + ChatRemasteredConfig.tr("chat-remastered.tcp_ok")));
                 } else {
-                    chat.addClientSystemMessage(Component.literal("§8[Chat Remastered] §cTCP: §ccannot connect to " + host + ":" + port));
+                    chat.addClientSystemMessage(Component.literal("§8[Chat Remastered] §cTCP: cannot connect"));
                     chat.addClientSystemMessage(Component.literal("§8[Chat Remastered] §c✘ " + ChatRemasteredConfig.tr("chat-remastered.tcp_fail")));
                 }
             });

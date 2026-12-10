@@ -200,7 +200,7 @@ public class ImageViewerScreen extends Screen {
                     cursorIsHand ? GLFW.glfwCreateStandardCursor(GLFW.GLFW_HAND_CURSOR) : 0L);
         }
 
-        guiGraphics.fill(0, 0, width, height, (int) 0xFF000000);
+        guiGraphics.fillGradient(0, 0, width, height, (int) 0xFF0B0C10, (int) 0xFF05060A);
 
         int padding = 8;
         int barH = 22;
@@ -265,7 +265,8 @@ public class ImageViewerScreen extends Screen {
         guiGraphics.pose().popMatrix();
 
         int barY = height - barH;
-        guiGraphics.fill(0, barY, width, height, (int) 0xBB000000);
+        dev.errnick.chatremastered.client.ui.CrUi.roundedRectGradient(guiGraphics, 0, barY, width, barH, 0,
+                (int) 0xF2171A20, (int) 0xF20C0E12);
 
         boolean canSave = originalFile != null || ImageCache.getFullData(imageId) != null;
 
@@ -313,29 +314,26 @@ public class ImageViewerScreen extends Screen {
                 int ax0 = 0;
                 boolean hover = mouseX >= ax0 && mouseX < ax0 + ARROW_WIDTH
                         && mouseY >= arrowY && mouseY < arrowY + arrowAreaH;
-                int col = hover ? 0xFFFFFFFF : 0xAAAAAAAA;
-                guiGraphics.fill(ax0, arrowY, ax0 + ARROW_WIDTH, arrowY + arrowAreaH, hover ? 0x55000000 : 0x22000000);
-                guiGraphics.centeredText(minecraft.font, "◀", ax0 + ARROW_WIDTH / 2, arrowY + arrowAreaH / 2 - minecraft.font.lineHeight / 2, col);
+                int col = hover ? dev.errnick.chatremastered.client.ui.CrUi.ACCENT : 0xAAAAAAAA;
+                int pillH = Math.min(44, Math.max(24, arrowAreaH));
+                int pillY = arrowY + (arrowAreaH - pillH) / 2;
+                dev.errnick.chatremastered.client.ui.CrUi.roundedRect(guiGraphics, ax0 + 2, pillY, ARROW_WIDTH - 4, pillH, 6, hover ? 0x33FFFFFF : 0x14FFFFFF);
+                guiGraphics.centeredText(minecraft.font, "◀", ax0 + ARROW_WIDTH / 2, arrowY + arrowAreaH / 2 - minecraft.font.lineHeight / 2 + 1, col);
             }
             if (hasNext) {
                 int ax0 = width - ARROW_WIDTH;
                 boolean hover = mouseX >= ax0 && mouseX < ax0 + ARROW_WIDTH
                         && mouseY >= arrowY && mouseY < arrowY + arrowAreaH;
-                int col = hover ? 0xFFFFFFFF : 0xAAAAAAAA;
-                guiGraphics.fill(ax0, arrowY, ax0 + ARROW_WIDTH, arrowY + arrowAreaH, hover ? 0x55000000 : 0x22000000);
-                guiGraphics.centeredText(minecraft.font, "▶", ax0 + ARROW_WIDTH / 2, arrowY + arrowAreaH / 2 - minecraft.font.lineHeight / 2, col);
+                int col = hover ? dev.errnick.chatremastered.client.ui.CrUi.ACCENT : 0xAAAAAAAA;
+                int pillH = Math.min(44, Math.max(24, arrowAreaH));
+                int pillY = arrowY + (arrowAreaH - pillH) / 2;
+                dev.errnick.chatremastered.client.ui.CrUi.roundedRect(guiGraphics, ax0 + 2, pillY, ARROW_WIDTH - 4, pillH, 6, hover ? 0x33FFFFFF : 0x14FFFFFF);
+                guiGraphics.centeredText(minecraft.font, "▶", ax0 + ARROW_WIDTH / 2, arrowY + arrowAreaH / 2 - minecraft.font.lineHeight / 2 + 1, col);
             }
 
             String counter = (groupIndex + 1) + " / " + groupImageIds.size();
-            int counterTextW = minecraft.font.width(counter);
-            int counterPadX = 6;
-            int counterPadY = 3;
-            int counterW = counterTextW + counterPadX * 2;
-            int counterH = minecraft.font.lineHeight + counterPadY * 2;
-            int counterX = 4;
-            int counterY = height - 4 - counterH;
-            guiGraphics.fill(counterX, counterY, counterX + counterW, counterY + counterH, 0xAA000000);
-            guiGraphics.text(minecraft.font, counter, counterX + counterPadX, counterY + counterPadY, (int) 0xFFFFFFFF);
+            int counterY = height - 22 + (22 - minecraft.font.lineHeight) / 2;
+            guiGraphics.text(minecraft.font, counter, 10, counterY, (int) 0xFFFFFFFF);
         }
     }
 

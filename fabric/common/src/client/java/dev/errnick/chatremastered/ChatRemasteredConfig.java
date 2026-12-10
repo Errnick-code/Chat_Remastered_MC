@@ -70,6 +70,16 @@ public final class ChatRemasteredConfig {
 
     private static volatile boolean chatSelectionEnabled = false;
 
+    private static volatile boolean pingEnabled = true;
+
+    private static volatile boolean pingWithoutAt = true;
+
+    public static final String[] DATE_FORMATS = {
+            "dd.MM.yy", "dd.MM.yyyy", "MM/dd/yy", "MM/dd/yyyy", "yyyy-MM-dd"
+    };
+
+    private static volatile int dateFormatMode = 0;
+
     private ChatRemasteredConfig() {
     }
 
@@ -369,6 +379,56 @@ public final class ChatRemasteredConfig {
         saveConfig();
     }
 
+    public static boolean getPingEnabled() {
+        return pingEnabled;
+    }
+
+    public static void setPingEnabled(boolean value) {
+        pingEnabled = value;
+        saveConfig();
+    }
+
+    public static boolean getPingWithoutAt() {
+        return pingWithoutAt;
+    }
+
+    public static void setPingWithoutAt(boolean value) {
+        pingWithoutAt = value;
+        saveConfig();
+    }
+
+    public static int getDateFormatMode() {
+        return clamp(dateFormatMode, 0, DATE_FORMATS.length - 1);
+    }
+
+    public static void setDateFormatMode(int value) {
+        dateFormatMode = clamp(value, 0, DATE_FORMATS.length - 1);
+        saveConfig();
+    }
+
+    public static String formatDateTime(long millis) {
+        String pattern = DATE_FORMATS[getDateFormatMode()] + " HH:mm";
+        return new java.text.SimpleDateFormat(pattern, java.util.Locale.ROOT)
+                .format(new java.util.Date(millis));
+    }
+
+    public static String formatDateTimeFromIso(String raw, long fallbackMillis) {
+        if (raw != null && !raw.isBlank()) {
+            try {
+                java.util.Date parsed = new java.text.SimpleDateFormat(
+                        "yyyy-MM-dd HH:mm:ss", java.util.Locale.ROOT).parse(raw);
+                if (parsed != null) {
+                    return formatDateTime(parsed.getTime());
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        if (fallbackMillis > 0) {
+            return formatDateTime(fallbackMillis);
+        }
+        return raw != null ? raw : "";
+    }
+
     private static int clamp(int v, int min, int max) {
         return Math.max(min, Math.min(max, v));
     }
@@ -481,38 +541,25 @@ public final class ChatRemasteredConfig {
             String content = """
                     {
                       "configVersion": %d,
-
                       "previewScale": %s,
-
                       "inputPreviewScale": %s,
-
                       "fullscreenChat": %b,
-
                       "closedChatLines": %d,
-
                       "groupPhotosRowMode": %b,
-
                       "screenshotsPanelOnLeft": %b,
-
                       "removeAnimMode": %d,
-
                       "screenshotFolders": %s,
-
                       "lastScreenshotFolderIndex": %d,
-
                       "linkColorNormal": %d,
-
                       "linkColorPressed": %d,
-
                       "linkOpenEnabled": %b,
-
                       "groupIdenticalMessages": %b,
-
                       "chatHistoryLines": %d,
-
                       "chatHistoryLimitEnabled": %b,
-
-                      "chatSelectionEnabled": %b
+                      "chatSelectionEnabled": %b,
+                      "dateFormatMode": %d,
+                      "pingEnabled": %b,
+                      "pingWithoutAt": %b
                     }
                     """.formatted(
                     CURRENT_CONFIG_VERSION,
@@ -531,7 +578,10 @@ public final class ChatRemasteredConfig {
                     groupIdenticalMessages,
                     clamp(chatHistoryLines, 200, 30000),
                     chatHistoryLimitEnabled,
-                    chatSelectionEnabled
+                    chatSelectionEnabled,
+                    getDateFormatMode(),
+                    pingEnabled,
+                    pingWithoutAt
             );
             Files.writeString(f.toPath(), content, StandardCharsets.UTF_8);
         } catch (Exception e) {
@@ -606,6 +656,10 @@ public final class ChatRemasteredConfig {
                 ? clamp(json.get("chatHistoryLines").getAsInt(), 200, 30000) : 2000;
         chatHistoryLimitEnabled = json.has("chatHistoryLimitEnabled") && json.get("chatHistoryLimitEnabled").getAsBoolean();
         chatSelectionEnabled = json.has("chatSelectionEnabled") && json.get("chatSelectionEnabled").getAsBoolean();
+        dateFormatMode = json.has("dateFormatMode")
+                ? clamp(json.get("dateFormatMode").getAsInt(), 0, DATE_FORMATS.length - 1) : 0;
+        pingEnabled = !json.has("pingEnabled") || json.get("pingEnabled").getAsBoolean();
+        pingWithoutAt = !json.has("pingWithoutAt") || json.get("pingWithoutAt").getAsBoolean();
     }
 
     public static int getPreviewMaxW() {
@@ -685,6 +739,8 @@ public final class ChatRemasteredConfig {
         chatHistoryLines = 2000;
         chatHistoryLimitEnabled = false;
         chatSelectionEnabled = false;
+        pingEnabled = true;
+        pingWithoutAt = true;
     }
 
     public static String tr(String key, Object... args) {

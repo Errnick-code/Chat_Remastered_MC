@@ -1,5 +1,6 @@
 package dev.errnick.chatremastered;
 
+import dev.errnick.chatremastered.client.chatscreen.ChatSelection;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ChatScreen;
@@ -64,6 +65,7 @@ public final class DragDropHandler {
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            ChatSelection.tickGlobal(client);
             if (!(client.screen instanceof ChatScreen)) {
                 DragDropOverlay.setActive(false);
                 enteredFromOutside = false;

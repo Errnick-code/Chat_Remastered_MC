@@ -95,6 +95,10 @@ public final class ImageTcpServer {
         onImageReadyListeners.add(callback);
     }
 
+    public static boolean hasExternalImageListeners() {
+        return onImageReadyListeners.size() > 1;
+    }
+
     public static void addToken(String token) {
         CACHE.addToken(token);
     }

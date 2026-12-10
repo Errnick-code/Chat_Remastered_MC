@@ -33,7 +33,11 @@ public final class ImageUploadFlow {
 
     public static boolean canSendPhoto(Minecraft mc) {
         if (ChatRemasteredConfig.getServerHasModVersion() == null) {
-            mc.gui.hud.getChat().addClientSystemMessage(Component.literal("§c[Chat Remastered] " + ChatRemasteredConfig.tr("chat-remastered.no_server_mod")));
+            if (mc.isLocalServer()) {
+                mc.gui.hud.getChat().addClientSystemMessage(Component.literal("§e[Chat Remastered] " + ChatRemasteredConfig.tr("chat-remastered.handshake_wait")));
+            } else {
+                mc.gui.hud.getChat().addClientSystemMessage(Component.literal("§c[Chat Remastered] " + ChatRemasteredConfig.tr("chat-remastered.no_server_mod")));
+            }
             return false;
         }
         if (ChatRemasteredConfig.getBanned()) {

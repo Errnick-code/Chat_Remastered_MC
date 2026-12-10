@@ -2,6 +2,8 @@ package dev.errnick.chatremastered.client.chatscreen;
 
 import dev.errnick.chatremastered.PendingCardAnimator;
 import dev.errnick.chatremastered.PendingImageState;
+import dev.errnick.chatremastered.client.ui.CrIcon;
+import dev.errnick.chatremastered.client.ui.CrUi;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -49,6 +51,12 @@ public final class PendingCardRenderer {
         return dispW;
     }
 
+    public static final int PENDING_PAD = 4;
+
+    private static int cr$innerPad(int dispW, int dispH) {
+        return 0;
+    }
+
     public static void renderPendingCardContent(GuiGraphics graphics, Minecraft mc, int mouseX, int mouseY,
                                                   PendingImageState.PendingImage pending, int previewLeft, int previewTop, int previewBottom,
                                                   int dispW, int dispH, int alphaTint) {
@@ -56,64 +64,71 @@ public final class PendingCardRenderer {
         Identifier tex = pending.getTextureId();
         int a = (alphaTint >>> 24) & 0xFF;
 
-        graphics.fill(previewLeft - 1, previewTop - 2, previewLeft + dispW + 1, previewBottom + 1, tintAlpha(0xAA000000, a));
+        int pad = cr$innerPad(dispW, dispH);
+        int innerX = previewLeft + pad;
+        int innerY = previewTop + pad;
+        int innerW = Math.max(1, dispW - pad * 2);
+        int innerH = Math.max(1, dispH - pad * 2);
+        int innerBottom = innerY + innerH;
+
+        CrUi.roundedRect(graphics, previewLeft, previewTop, dispW, dispH, 5, tintAlpha(0xFF1B1E25, a));
 
         if (!isLoaded || tex == null) {
             boolean sizeKnown = pending.getSizeKnown();
-            graphics.fill(previewLeft, previewTop, previewLeft + dispW, previewBottom, tintAlpha(0xFF2A2A2A, a));
-            int borderColor = tintAlpha(0xFF555555, a);
-            graphics.fill(previewLeft, previewTop, previewLeft + dispW, previewTop + 1, borderColor);
-            graphics.fill(previewLeft, previewBottom - 1, previewLeft + dispW, previewBottom, borderColor);
-            graphics.fill(previewLeft, previewTop, previewLeft + 1, previewBottom, borderColor);
-            graphics.fill(previewLeft + dispW - 1, previewTop, previewLeft + dispW, previewBottom, borderColor);
+            graphics.fill(innerX, innerY, innerX + innerW, innerBottom, tintAlpha(0xFF2A2A2A, a));
+            int borderColor = tintAlpha(0xFF3A3A3A, a);
+            graphics.fill(innerX, innerY, innerX + innerW, innerY + 1, borderColor);
+            graphics.fill(innerX, innerBottom - 1, innerX + innerW, innerBottom, borderColor);
+            graphics.fill(innerX, innerY, innerX + 1, innerBottom, borderColor);
+            graphics.fill(innerX + innerW - 1, innerY, innerX + innerW, innerBottom, borderColor);
 
             float progress = pending.getProgress();
-            if (progress < 0f && dispH >= 6) {
-                int barH = Math.max(3, dispH / 8);
-                int barTop = previewBottom - barH;
-                int barFull = dispW - 2;
-                graphics.fill(previewLeft + 1, barTop, previewLeft + 1 + barFull, previewBottom - 1, tintAlpha(0xFF1A1A1A, a));
+            if (progress < 0f && innerH >= 6) {
+                int barH = Math.max(3, innerH / 8);
+                int barTop = innerBottom - barH;
+                int barFull = innerW - 2;
+                graphics.fill(innerX + 1, barTop, innerX + 1 + barFull, innerBottom - 1, tintAlpha(0xFF1A1A1A, a));
                 long now = System.currentTimeMillis();
                 float phase = (now % 1200L) / 1200f;
                 int dotW = Math.max(4, barFull / 3);
                 int dotStart = Math.round((barFull - dotW) * phase);
-                graphics.fill(previewLeft + 1 + dotStart, barTop, previewLeft + 1 + dotStart + dotW, previewBottom - 1, tintAlpha(0xFF3399EE, a));
-                if (dispW >= 40 && barTop - previewTop >= mc.font.lineHeight + 2) {
+                graphics.fill(innerX + 1 + dotStart, barTop, innerX + 1 + dotStart + dotW, innerBottom - 1, tintAlpha(0xFF3399EE, a));
+                if (innerW >= 40 && barTop - innerY >= mc.font.lineHeight + 2) {
                     String waitStr = "...";
-                    int textX = previewLeft + (dispW - mc.font.width(waitStr)) / 2;
+                    int textX = innerX + (innerW - mc.font.width(waitStr)) / 2;
                     int textY = barTop - mc.font.lineHeight - 1;
-                    if (textY >= previewTop + 1)
+                    if (textY >= innerY + 1)
                         graphics.drawString(mc.font, waitStr, textX, textY, tintAlpha(0xFFAAAAAA, a), false);
                 }
-            } else if (progress >= 0f && dispH >= 6) {
-                int barH = Math.max(3, dispH / 8);
-                int barTop = previewBottom - barH;
-                int barFull = dispW - 2;
+            } else if (progress >= 0f && innerH >= 6) {
+                int barH = Math.max(3, innerH / 8);
+                int barTop = innerBottom - barH;
+                int barFull = innerW - 2;
                 int barW = Math.max(1, Math.round(barFull * progress));
-                graphics.fill(previewLeft + 1, barTop, previewLeft + 1 + barFull, previewBottom - 1, tintAlpha(0xFF1A1A1A, a));
-                graphics.fill(previewLeft + 1, barTop, previewLeft + 1 + barW, previewBottom - 1, tintAlpha(0xFF3399EE, a));
-                if (dispW >= 40 && barTop - previewTop >= mc.font.lineHeight + 2) {
+                graphics.fill(innerX + 1, barTop, innerX + 1 + barFull, innerBottom - 1, tintAlpha(0xFF1A1A1A, a));
+                graphics.fill(innerX + 1, barTop, innerX + 1 + barW, innerBottom - 1, tintAlpha(0xFF3399EE, a));
+                if (innerW >= 40 && barTop - innerY >= mc.font.lineHeight + 2) {
                     int pct = Math.round(progress * 100f);
                     String pctStr = pct + "%";
-                    int textX = previewLeft + (dispW - mc.font.width(pctStr)) / 2;
+                    int textX = innerX + (innerW - mc.font.width(pctStr)) / 2;
                     int textY = barTop - mc.font.lineHeight - 1;
-                    if (textY >= previewTop + 1)
+                    if (textY >= innerY + 1)
                         graphics.drawString(mc.font, pctStr, textX, textY, tintAlpha(0xFFFFFFFF, a), false);
                 }
             }
 
-            int barAreaH = (dispH >= 6) ? Math.max(3, dispH / 8) + 2 : 0;
-            int iconAreaH = dispH - barAreaH;
+            int barAreaH = (innerH >= 6) ? Math.max(3, innerH / 8) + 2 : 0;
+            int iconAreaH = innerH - barAreaH;
             if (iconAreaH >= 12) {
                 float iconScale = iconAreaH * 0.38f / 9.0f;
-                iconScale = Math.min(iconScale, dispW * 0.55f / mc.font.lineHeight);
+                iconScale = Math.min(iconScale, innerW * 0.55f / mc.font.lineHeight);
                 iconScale = Math.max(iconScale, 1.0f);
                 String icon = !sizeKnown ? "?" : "🖼";
                 int iconColor = tintAlpha(!sizeKnown ? 0xFF888888 : 0xFFCCCCCC, a);
                 int iconPxW = Math.round(mc.font.width(icon) * iconScale);
                 int iconPxH = Math.round(mc.font.lineHeight * iconScale);
-                int iconX = previewLeft + (dispW - iconPxW) / 2;
-                int iconY = previewTop + (iconAreaH - iconPxH) / 2;
+                int iconX = innerX + (innerW - iconPxW) / 2;
+                int iconY = innerY + (iconAreaH - iconPxH) / 2;
                 graphics.pose().pushMatrix();
                 graphics.pose().translate(iconX, iconY);
                 graphics.pose().scale(iconScale, iconScale);
@@ -123,26 +138,30 @@ public final class PendingCardRenderer {
         } else {
             int texW = pending.getTextureWidth();
             int texH = pending.getTextureHeight();
-            float scaleX = (float) dispW / texW;
-            float scaleY = (float) dispH / texH;
-            float s = Math.min(scaleX, scaleY);
+            float s = Math.min((float) innerW / texW, (float) innerH / texH);
             int fitW = Math.max(1, Math.round(texW * s));
             int fitH = Math.max(1, Math.round(texH * s));
-            int offsetX = (dispW - fitW) / 2;
-            int offsetY = (dispH - fitH) / 2;
+            int offsetX = (innerW - fitW) / 2;
+            int offsetY = (innerH - fitH) / 2;
             graphics.pose().pushMatrix();
-            graphics.pose().translate(previewLeft + offsetX, previewTop + offsetY);
+            graphics.pose().translate(innerX + offsetX, innerY + offsetY);
             graphics.pose().scale(s, s);
             graphics.blit(RenderPipelines.GUI_TEXTURED, tex, 0, 0, 0f, 0f, texW, texH, texW, texH, tintAlpha(0xFFFFFFFF, a));
             graphics.pose().popMatrix();
         }
 
+        int frame = tintAlpha(0xFF0A0B0E, a);
+        graphics.fill(previewLeft - 1, previewTop - 1, previewLeft + dispW + 1, previewTop, frame);
+        graphics.fill(previewLeft - 1, previewBottom, previewLeft + dispW + 1, previewBottom + 1, frame);
+        graphics.fill(previewLeft - 1, previewTop, previewLeft, previewBottom, frame);
+        graphics.fill(previewLeft + dispW, previewTop, previewLeft + dispW + 1, previewBottom, frame);
+
         int closeSize = 14;
-        int closeX = previewLeft + dispW - closeSize - 2;
-        int closeY = previewTop + 2;
+        int closeX = previewLeft + dispW - closeSize - 1;
+        int closeY = previewTop + 1;
         boolean hoverClose = mouseX >= closeX && mouseX < closeX + closeSize && mouseY >= closeY && mouseY < closeY + closeSize;
-        int closeColor = tintAlpha(hoverClose ? 0xFFFF5555 : 0x88FFFFFF, a);
-        graphics.drawCenteredString(mc.font, "✕", closeX + closeSize / 2, closeY + (closeSize - mc.font.lineHeight) / 2, closeColor);
+        int closeTint = tintAlpha(hoverClose ? 0xFFFFFFFF : 0xAAFFFFFF, a);
+        CrUi.icon(graphics, CrIcon.SIMPLE_CLOSE, closeX + 2, closeY + 2, 10, closeTint);
     }
 
     public static int tintAlpha(int argb, int tintA) {
@@ -267,53 +286,66 @@ public final class PendingCardRenderer {
     public static void renderRemovingCardContent(GuiGraphics graphics, Minecraft mc, PendingCardAnimator.RemoveState r,
                                                    int previewLeft, int previewTop, int dispW, int dispH, int alphaByte) {
         int previewBottom = previewTop + dispH;
-        graphics.fill(previewLeft - 1, previewTop - 2, previewLeft + dispW + 1, previewBottom + 1, tintAlpha(0xAA000000, alphaByte));
+        int pad = cr$innerPad(dispW, dispH);
+        int innerX = previewLeft + pad;
+        int innerY = previewTop + pad;
+        int innerW = Math.max(1, dispW - pad * 2);
+        int innerH = Math.max(1, dispH - pad * 2);
+        int innerBottom = innerY + innerH;
+
+        CrUi.roundedRect(graphics, previewLeft, previewTop, dispW, dispH, 5, tintAlpha(0xFF1B1E25, alphaByte));
+
+        {
+            int frameA = tintAlpha(0xFF0A0B0E, alphaByte);
+            graphics.fill(previewLeft - 1, previewTop - 1, previewLeft + dispW + 1, previewTop, frameA);
+            graphics.fill(previewLeft - 1, previewBottom, previewLeft + dispW + 1, previewBottom + 1, frameA);
+            graphics.fill(previewLeft - 1, previewTop, previewLeft, previewBottom, frameA);
+            graphics.fill(previewLeft + dispW, previewTop, previewLeft + dispW + 1, previewBottom, frameA);
+        }
 
         if (r.isLoaded && r.tex != null) {
             int texW = r.texW;
             int texH = r.texH;
-            float scaleX = (float) dispW / texW;
-            float scaleY = (float) dispH / texH;
-            float s = Math.min(scaleX, scaleY);
+            float s = Math.min((float) innerW / texW, (float) innerH / texH);
             int fitW = Math.max(1, Math.round(texW * s));
             int fitH = Math.max(1, Math.round(texH * s));
-            int offsetX = (dispW - fitW) / 2;
-            int offsetY = (dispH - fitH) / 2;
+            int offsetX = (innerW - fitW) / 2;
+            int offsetY = (innerH - fitH) / 2;
             graphics.pose().pushMatrix();
-            graphics.pose().translate(previewLeft + offsetX, previewTop + offsetY);
+            graphics.pose().translate(innerX + offsetX, innerY + offsetY);
             graphics.pose().scale(s, s);
             graphics.blit(RenderPipelines.GUI_TEXTURED, r.tex, 0, 0, 0f, 0f, texW, texH, texW, texH, tintAlpha(0xFFFFFFFF, alphaByte));
             graphics.pose().popMatrix();
         } else {
-            graphics.fill(previewLeft, previewTop, previewLeft + dispW, previewBottom, tintAlpha(0xFF2A2A2A, alphaByte));
+            graphics.fill(innerX, innerY, innerX + innerW, innerBottom, tintAlpha(0xFF2A2A2A, alphaByte));
 
             float progress = r.progressSnapshot;
-            int barAreaH = (dispH >= 6) ? Math.max(3, dispH / 8) + 2 : 0;
-            if (dispH >= 6) {
-                int barH = Math.max(3, dispH / 8);
-                int barTop = previewBottom - barH;
-                int barFull = dispW - 2;
-                graphics.fill(previewLeft + 1, barTop, previewLeft + 1 + barFull, previewBottom - 1, tintAlpha(0xFF1A1A1A, alphaByte));
+            int barAreaH = (innerH >= 6) ? Math.max(3, innerH / 8) + 2 : 0;
+            if (innerH >= 6) {
+                int barH = Math.max(3, innerH / 8);
+                int barTop = innerBottom - barH;
+                int barFull = innerW - 2;
+                graphics.fill(innerX + 1, barTop, innerX + 1 + barFull, innerBottom - 1, tintAlpha(0xFF1A1A1A, alphaByte));
                 if (progress >= 0f) {
                     int barW = Math.max(1, Math.round(barFull * progress));
-                    graphics.fill(previewLeft + 1, barTop, previewLeft + 1 + barW, previewBottom - 1, tintAlpha(0xFF3399EE, alphaByte));
+                    graphics.fill(innerX + 1, barTop, innerX + 1 + barW, innerBottom - 1, tintAlpha(0xFF3399EE, alphaByte));
                 } else {
                     int dotW = Math.max(4, barFull / 3);
-                    graphics.fill(previewLeft + 1, barTop, previewLeft + 1 + dotW, previewBottom - 1, tintAlpha(0xFF3399EE, alphaByte));
+                    graphics.fill(innerX + 1, barTop, innerX + 1 + dotW, innerBottom - 1, tintAlpha(0xFF3399EE, alphaByte));
                 }
             }
 
-            int iconAreaH = dispH - barAreaH;
+            int iconAreaH = innerH - barAreaH;
             if (iconAreaH >= 12) {
                 float iconScale = iconAreaH * 0.38f / 9.0f;
-                iconScale = Math.min(iconScale, dispW * 0.55f / mc.font.lineHeight);
+                iconScale = Math.min(iconScale, innerW * 0.55f / mc.font.lineHeight);
                 iconScale = Math.max(iconScale, 1.0f);
                 String icon = !r.sizeKnown ? "?" : "🖼";
                 int iconColor = tintAlpha(!r.sizeKnown ? 0xFF888888 : 0xFFCCCCCC, alphaByte);
                 int iconPxW = Math.round(mc.font.width(icon) * iconScale);
                 int iconPxH = Math.round(mc.font.lineHeight * iconScale);
-                int iconX = previewLeft + (dispW - iconPxW) / 2;
-                int iconY = previewTop + (iconAreaH - iconPxH) / 2;
+                int iconX = innerX + (innerW - iconPxW) / 2;
+                int iconY = innerY + (iconAreaH - iconPxH) / 2;
                 graphics.pose().pushMatrix();
                 graphics.pose().translate(iconX, iconY);
                 graphics.pose().scale(iconScale, iconScale);
@@ -321,11 +353,5 @@ public final class PendingCardRenderer {
                 graphics.pose().popMatrix();
             }
         }
-
-        int borderColor = tintAlpha(0xFF555555, alphaByte);
-        graphics.fill(previewLeft, previewTop, previewLeft + dispW, previewTop + 1, borderColor);
-        graphics.fill(previewLeft, previewBottom - 1, previewLeft + dispW, previewBottom, borderColor);
-        graphics.fill(previewLeft, previewTop, previewLeft + 1, previewBottom, borderColor);
-        graphics.fill(previewLeft + dispW - 1, previewTop, previewLeft + dispW, previewBottom, borderColor);
     }
 }

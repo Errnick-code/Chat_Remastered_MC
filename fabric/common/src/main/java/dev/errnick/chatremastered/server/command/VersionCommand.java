@@ -23,7 +23,8 @@ public final class VersionCommand {
                             } catch (Exception e) {
                                 mcVersion = "?";
                             }
-                            String fullVersion = ModProtocol.getModVersion() + "+" + mcVersion;
+                            String modVersion = ModProtocol.getModVersion();
+                            String fullVersion = modVersion.contains("+") ? modVersion : modVersion + "+" + mcVersion;
 
                             src.sendSystemMessage(
                                     Component.empty()

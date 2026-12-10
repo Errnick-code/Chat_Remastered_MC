@@ -173,8 +173,8 @@ public class ChatComponentMixin {
 
                 int guiX0 = (int)((IMG_LEFT_MARGIN + 4) * scale);
                 int guiXW = (int)(dispW * scale);
-                int guiY0 = chatBottomGui - (int)((chatBottom - clampedImgTop)    * scale);
-                int guiY1 = chatBottomGui - (int)((chatBottom - clampedImgBottom) * scale);
+                int guiY0 = chatBottomGui - (int)((chatBottom - imgTop)    * scale);
+                int guiY1 = chatBottomGui - (int)((chatBottom - imgBottom) * scale);
                 int chatRightGui = (int) ((4 + chatWidthPx) * scale);
 
                 java.util.List<String> allGroupIds = new java.util.ArrayList<>();
@@ -244,16 +244,18 @@ public class ChatComponentMixin {
                             guiGraphics.pose().popMatrix();
                         }
                     } else {
-                        String icon = isDeleted ? "✗" : "🖼";
+                        dev.errnick.chatremastered.client.ui.CrIcon icon = isDeleted
+                                ? dev.errnick.chatremastered.client.ui.CrIcon.CLOSE
+                                : null;
                         int iconTint = isDeleted
-                                ? (((int)(alpha * 255) << 24) | 0x00AA4444) : (((int)(alpha * 255) << 24) | 0x00888888);
+                                ? (((int)(alpha * 255) << 24) | 0x00FFFFFF) : (((int)(alpha * 255) << 24) | 0x00888888);
 
                         float iconScale = dispH * 0.40f / 9.0f;
                         iconScale = Math.min(iconScale, dispW * 0.60f / mc.font.lineHeight);
                         iconScale = Math.max(iconScale, 1.0f);
 
-                        int iconPxW = Math.round(mc.font.width(icon) * iconScale);
-                        int iconPxH = Math.round(mc.font.lineHeight * iconScale);
+                        int iconPxW = Math.round((icon != null ? 9 : mc.font.width("\uD83D\uDDBC")) * iconScale);
+                        int iconPxH = Math.round(9 * iconScale);
                         int iconX = cardCenterX - iconPxW / 2;
                         int iconY = cardCenterY - iconPxH / 2;
 
@@ -261,7 +263,11 @@ public class ChatComponentMixin {
                             guiGraphics.pose().pushMatrix();
                             guiGraphics.pose().translate(iconX, iconY);
                             guiGraphics.pose().scale(iconScale, iconScale);
-                            guiGraphics.drawString(mc.font, icon, 0, 0, iconTint, false);
+                            if (icon != null) {
+                                dev.errnick.chatremastered.client.ui.CrUi.icon(guiGraphics, icon, 0, 0, 9, iconTint);
+                            } else {
+                                guiGraphics.drawString(mc.font, "\uD83D\uDDBC", 0, 0, iconTint, false);
+                            }
                             guiGraphics.pose().popMatrix();
                         }
                     }
@@ -312,14 +318,13 @@ public class ChatComponentMixin {
                 boolean isHovered = mouseX >= guiX0Hover && mouseX < guiX1Hover
                         && mouseY >= guiY0Hover && mouseY < guiY1Hover;
 
-                int imgBorderColor = isHovered
-                        ? (alphaInt | 0x00CCCCCC)
-                        : (alphaInt | 0x002E2E2E);
-
-                guiGraphics.fill(IMG_LEFT_MARGIN, clampedImgTop, IMG_LEFT_MARGIN + dispW, clampedImgTop + 1, imgBorderColor);
-                guiGraphics.fill(IMG_LEFT_MARGIN, clampedImgBottom - 1, IMG_LEFT_MARGIN + dispW, clampedImgBottom, imgBorderColor);
-                guiGraphics.fill(IMG_LEFT_MARGIN, clampedImgTop, IMG_LEFT_MARGIN + 1, clampedImgBottom, imgBorderColor);
-                guiGraphics.fill(IMG_LEFT_MARGIN + dispW - 1, clampedImgTop, IMG_LEFT_MARGIN + dispW, clampedImgBottom, imgBorderColor);
+                if (isHovered) {
+                    int imgBorderColor = alphaInt | 0x00B39DDB;
+                    guiGraphics.fill(IMG_LEFT_MARGIN, clampedImgTop, IMG_LEFT_MARGIN + dispW, clampedImgTop + 1, imgBorderColor);
+                    guiGraphics.fill(IMG_LEFT_MARGIN, clampedImgBottom - 1, IMG_LEFT_MARGIN + dispW, clampedImgBottom, imgBorderColor);
+                    guiGraphics.fill(IMG_LEFT_MARGIN, clampedImgTop, IMG_LEFT_MARGIN + 1, clampedImgBottom, imgBorderColor);
+                    guiGraphics.fill(IMG_LEFT_MARGIN + dispW - 1, clampedImgTop, IMG_LEFT_MARGIN + dispW, clampedImgBottom, imgBorderColor);
+                }
             }
 
             boolean overlayIsDeleted = ImageCache.isDeleted(activeImageId);
@@ -466,29 +471,33 @@ public class ChatComponentMixin {
                 guiGraphics.fill(cardX, guiY0, cardX + cardW, guiY1, bgColor);
 
                 if (cardH >= 12) {
-                    String icon;
+                    dev.errnick.chatremastered.client.ui.CrIcon icon = null;
                     int iconTint;
+                    String iconText = "\u26A0";
                     if (isError) {
-                        icon = "⚠";
                         iconTint = ((int) (alpha * 255) << 24) | 0x00FFAA00;
                     } else if (isDeleted) {
-                        icon = "✗";
-                        iconTint = ((int) (alpha * 255) << 24) | 0x00AA4444;
+                        icon = dev.errnick.chatremastered.client.ui.CrIcon.CLOSE;
+                        iconTint = ((int) (alpha * 255) << 24) | 0x00FFFFFF;
                     } else {
-                        icon = "🖼";
+                        iconText = "\uD83D\uDDBC";
                         iconTint = ((int) (alpha * 255) << 24) | 0x00888888;
                     }
                     float iconScale = cardH * 0.40f / 9.0f;
                     iconScale = Math.min(iconScale, cardW * 0.60f / mc.font.lineHeight);
                     iconScale = Math.max(iconScale, 1.0f);
-                    int iconPxW = Math.round(mc.font.width(icon) * iconScale);
+                    int iconPxW = Math.round((icon != null ? 9 : mc.font.width(iconText)) * iconScale);
                     int iconPxH = Math.round(mc.font.lineHeight * iconScale);
                     int iconX = cardX + (cardW - iconPxW) / 2;
                     int iconY = guiY0 + (cardH - iconPxH) / 2;
                     guiGraphics.pose().pushMatrix();
                     guiGraphics.pose().translate(iconX, iconY);
                     guiGraphics.pose().scale(iconScale, iconScale);
-                    guiGraphics.drawString(mc.font, icon, 0, 0, iconTint, false);
+                    if (icon != null) {
+                        dev.errnick.chatremastered.client.ui.CrUi.icon(guiGraphics, icon, 0, 0, 9, iconTint);
+                    } else {
+                        guiGraphics.drawString(mc.font, iconText, 0, 0, iconTint, false);
+                    }
                     guiGraphics.pose().popMatrix();
                 }
 
@@ -556,13 +565,13 @@ public class ChatComponentMixin {
 
             boolean isHovered = mouseX >= cardX && mouseX < cardX + cardW
                     && mouseY >= guiY0 && mouseY < guiY1;
-            int borderColor = isHovered
-                    ? (alphaInt | 0x00CCCCCC)
-                    : (((int) (alpha * 160) << 24) | (isDeleted ? 0x00662222 : (isError ? 0x00664400 : 0x00444444)));
-            guiGraphics.fill(cardX, guiY0, cardX + cardW, guiY0 + 1, borderColor);
-            guiGraphics.fill(cardX, guiY1 - 1, cardX + cardW, guiY1, borderColor);
-            guiGraphics.fill(cardX, guiY0, cardX + 1, guiY1, borderColor);
-            guiGraphics.fill(cardX + cardW - 1, guiY0, cardX + cardW, guiY1, borderColor);
+            if (isHovered) {
+                int borderColor = alphaInt | 0x00B39DDB;
+                guiGraphics.fill(cardX, guiY0, cardX + cardW, guiY0 + 1, borderColor);
+                guiGraphics.fill(cardX, guiY1 - 1, cardX + cardW, guiY1, borderColor);
+                guiGraphics.fill(cardX, guiY0, cardX + 1, guiY1, borderColor);
+                guiGraphics.fill(cardX + cardW - 1, guiY0, cardX + cardW, guiY1, borderColor);
+            }
 
             int visCardX0 = Math.max(cardX, 0);
             int visCardX1 = Math.min(cardX + cardW, chatRightGui);
@@ -659,13 +668,14 @@ public class ChatComponentMixin {
 
             if (guiBarTop < chatTopGui || guiBarBottom > chatBottomGui) continue;
 
-            int bgAlpha = (int)(alpha * 0x88);
-            guiGraphics.fill(guiBarLeft, guiBarTop, guiBarRight, guiBarBottom,
-                    (bgAlpha << 24) | 0x2A2A2A);
+            int bgAlpha = (int)(alpha * 0x66);
+            dev.errnick.chatremastered.client.ui.CrUi.roundedRect(guiGraphics, guiBarLeft, guiBarTop,
+                    guiBarRight - guiBarLeft, guiBarH, 3, (bgAlpha << 24) | 0x14101F);
 
             int accentAlpha = (int)(alpha * 0xFF);
-            guiGraphics.fill(guiBarLeft, guiBarTop, guiBarLeft + Math.round(2 * scale), guiBarBottom,
-                    (accentAlpha << 24) | 0x3399EE);
+            guiGraphics.fill(guiBarLeft, guiBarTop,
+                    guiBarLeft + Math.max(1, Math.round(2 * scale)), guiBarBottom,
+                    (accentAlpha << 24) | 0xB39DDB);
 
             String replyToSender = stripHeadPlaceholders(reply.getReplyToSender());
             String replyToText   = stripHeadPlaceholders(reply.getReplyToText());
@@ -727,9 +737,9 @@ public class ChatComponentMixin {
 
             if (!replyToImgId.isEmpty()) {
 
-                String arrowStr = "\u21A9 ";
-                guiGraphics.drawString(mc.font, arrowStr, textX, textY, textAlpha | 0xBBBBBB, false);
-                int curX = textX + mc.font.width(arrowStr);
+                dev.errnick.chatremastered.client.ui.CrUi.icon(guiGraphics,
+                        dev.errnick.chatremastered.client.ui.CrIcon.REPLY, textX, textY - 1, 9, textAlpha | 0xB39DDB);
+                int curX = textX + 12;
 
                 net.minecraft.resources.Identifier thumbTex = ImageCache.getTexture(replyToImgId);
                 if (thumbTex != null) {
@@ -763,7 +773,7 @@ public class ChatComponentMixin {
                 if (!replyToSender.isEmpty()) {
                     labelComp = net.minecraft.network.chat.Component.empty();
                     labelComp.append(net.minecraft.network.chat.Component.literal(replyToSender)
-                            .setStyle(net.minecraft.network.chat.Style.EMPTY.withColor(0x3399EE)));
+                            .setStyle(net.minecraft.network.chat.Style.EMPTY.withColor(0xB39DDB)));
                     if (!suffix.isEmpty()) labelComp.append(net.minecraft.network.chat.Component.literal(": " + suffix)
                             .setStyle(net.minecraft.network.chat.Style.EMPTY.withColor(0xAAAAAA)));
                 } else {
@@ -775,9 +785,9 @@ public class ChatComponentMixin {
                 guiGraphics.drawString(mc.font, labelComp, curX, textY, textAlpha | 0xAAAAAA, false);
             } else {
 
-                String arrowStr = "\u21A9 ";
-                guiGraphics.drawString(mc.font, arrowStr, textX, textY, textAlpha | 0xBBBBBB, false);
-                int curX2 = textX + mc.font.width(arrowStr);
+                dev.errnick.chatremastered.client.ui.CrUi.icon(guiGraphics,
+                        dev.errnick.chatremastered.client.ui.CrIcon.REPLY, textX, textY - 1, 9, textAlpha | 0xB39DDB);
+                int curX2 = textX + 12;
 
                 String suffix = !replyToText.isEmpty() ? replyToText : "";
                 int remW2 = maxTextW - (curX2 - textX);
@@ -786,7 +796,7 @@ public class ChatComponentMixin {
                 if (!replyToSender.isEmpty()) {
                     labelComp2 = net.minecraft.network.chat.Component.empty();
                     labelComp2.append(net.minecraft.network.chat.Component.literal(replyToSender)
-                            .setStyle(net.minecraft.network.chat.Style.EMPTY.withColor(0x3399EE)));
+                            .setStyle(net.minecraft.network.chat.Style.EMPTY.withColor(0xB39DDB)));
                     if (!suffix.isEmpty()) labelComp2.append(net.minecraft.network.chat.Component.literal(": " + suffix)
                             .setStyle(net.minecraft.network.chat.Style.EMPTY.withColor(0xAAAAAA)));
                 } else {

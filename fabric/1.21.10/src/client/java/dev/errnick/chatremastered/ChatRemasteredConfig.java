@@ -54,6 +54,16 @@ public final class ChatRemasteredConfig {
 
     private static volatile boolean chatHistoryLimitEnabled = false;
 
+    private static volatile boolean pingEnabled = true;
+
+    private static volatile boolean pingWithoutAt = true;
+
+    public static final String[] DATE_FORMATS = {
+            "dd.MM.yy", "dd.MM.yyyy", "MM/dd/yy", "MM/dd/yyyy", "yyyy-MM-dd"
+    };
+
+    private static volatile int dateFormatMode = 0;
+
     private static volatile int gifMaxDimServer = 480;
 
     private static volatile boolean gifEnabled = true;
@@ -222,6 +232,24 @@ public final class ChatRemasteredConfig {
         saveConfig();
     }
 
+    public static boolean getPingEnabled() {
+        return pingEnabled;
+    }
+
+    public static void setPingEnabled(boolean value) {
+        pingEnabled = value;
+        saveConfig();
+    }
+
+    public static boolean getPingWithoutAt() {
+        return pingWithoutAt;
+    }
+
+    public static void setPingWithoutAt(boolean value) {
+        pingWithoutAt = value;
+        saveConfig();
+    }
+
     public static int getLinkColorNormal() {
         return linkColorNormal;
     }
@@ -369,6 +397,38 @@ public final class ChatRemasteredConfig {
         saveConfig();
     }
 
+    public static int getDateFormatMode() {
+        return clamp(dateFormatMode, 0, DATE_FORMATS.length - 1);
+    }
+
+    public static void setDateFormatMode(int value) {
+        dateFormatMode = clamp(value, 0, DATE_FORMATS.length - 1);
+        saveConfig();
+    }
+
+    public static String formatDateTime(long millis) {
+        String pattern = DATE_FORMATS[getDateFormatMode()] + " HH:mm";
+        return new java.text.SimpleDateFormat(pattern, java.util.Locale.ROOT)
+                .format(new java.util.Date(millis));
+    }
+
+    public static String formatDateTimeFromIso(String raw, long fallbackMillis) {
+        if (raw != null && !raw.isBlank()) {
+            try {
+                java.util.Date parsed = new java.text.SimpleDateFormat(
+                        "yyyy-MM-dd HH:mm:ss", java.util.Locale.ROOT).parse(raw);
+                if (parsed != null) {
+                    return formatDateTime(parsed.getTime());
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        if (fallbackMillis > 0) {
+            return formatDateTime(fallbackMillis);
+        }
+        return raw != null ? raw : "";
+    }
+
     private static int clamp(int v, int min, int max) {
         return Math.max(min, Math.min(max, v));
     }
@@ -481,54 +541,28 @@ public final class ChatRemasteredConfig {
             String content = """
                     {
                       "configVersion": %d,
-
-                      // Масштаб превью фото в чате: 0.5..2.0. Default: 1.0.
                       "previewScale": %s,
-
-                      // Масштаб карточки над полем ввода (pending image): 0.5..2.0. Default: 1.0.
                       "inputPreviewScale": %s,
-
-                      // Высота открытого чата: false = ванильная (примерно половина экрана), true = на весь экран.
                       "fullscreenChat": %b,
-
-                      // Кол-во строк закрытого (затухающего) чата. Range: 8..20. Default: 10.
                       "closedChatLines": %d,
-
-                      // Режим отображения группы фото: false = одна карточка + скролл колёсиком, true = все фото группы в ряд.
                       "groupPhotosRowMode": %b,
-
-                      // Положение выезжающей панели скриншотов: false = справа, true = слева.
                       "screenshotsPanelOnLeft": %b,
-
-                      // Анимация удаления карточки над полем ввода: 0 = полёт вверх и падение, 1 = мелкие осколки, 2 = крупные осколки.
                       "removeAnimMode": %d,
-
-                      // Дополнительные папки со скриншотами, добавленные пользователем.
                       "screenshotFolders": %s,
-
-                      // Индекс последней выбранной папки в панели скриншотов (0 = дефолтная).
                       "lastScreenshotFolderIndex": %d,
-
-                      // Выделение текста в чате (экспериментально). Default: false.
                       "chatSelectionEnabled": %b,
+                      "dateFormatMode": %d,
 
-                      // Цвет обычной ссылки (RGB). Default: 0x55AAFF.
                       "linkColorNormal": %d,
-
-                      // Цвет посещённой ссылки (RGB). Default: 0xB36BFF.
                       "linkColorPressed": %d,
-
-                      // Открывать ссылки по клику. Default: true.
                       "linkOpenEnabled": %b,
-
-                      // Группировать одинаковые подряд идущие сообщения. Default: false.
                       "groupIdenticalMessages": %b,
-
-                      // Лимит строк истории чата. Range: 200..30000. Default: 2000.
                       "chatHistoryLines": %d,
+                      "chatHistoryLimitEnabled": %b,
 
-                      // Ограничивать историю чата. Выключено — без ограничений. Default: false.
-                      "chatHistoryLimitEnabled": %b
+                      "pingEnabled": %b,
+
+                      "pingWithoutAt": %b
                     }
                     """.formatted(
                     CURRENT_CONFIG_VERSION,
@@ -542,12 +576,15 @@ public final class ChatRemasteredConfig {
                     foldersJson,
                     lastScreenshotFolderIndex,
                     chatSelectionEnabled,
+                    getDateFormatMode(),
                     linkColorNormal & 0xFFFFFF,
                     linkColorPressed & 0xFFFFFF,
                     linkOpenEnabled,
                     groupIdenticalMessages,
                     clamp(chatHistoryLines, 200, 30000),
-                    chatHistoryLimitEnabled
+                    chatHistoryLimitEnabled,
+                    pingEnabled,
+                    pingWithoutAt
             );
             Files.writeString(f.toPath(), content, StandardCharsets.UTF_8);
         } catch (Exception e) {
@@ -592,6 +629,8 @@ public final class ChatRemasteredConfig {
         fullscreenChat = json.has("fullscreenChat") && json.get("fullscreenChat").getAsBoolean();
         closedChatLines = json.has("closedChatLines") ? clamp(json.get("closedChatLines").getAsInt(), 8, 20) : 10;
         chatSelectionEnabled = json.has("chatSelectionEnabled") && json.get("chatSelectionEnabled").getAsBoolean();
+        dateFormatMode = json.has("dateFormatMode")
+                ? clamp(json.get("dateFormatMode").getAsInt(), 0, DATE_FORMATS.length - 1) : 0;
         linkColorNormal = json.has("linkColorNormal")
                 ? json.get("linkColorNormal").getAsInt() & 0xFFFFFF : 0x55AAFF;
         linkColorPressed = json.has("linkColorPressed")
@@ -601,6 +640,8 @@ public final class ChatRemasteredConfig {
         chatHistoryLines = json.has("chatHistoryLines")
                 ? clamp(json.get("chatHistoryLines").getAsInt(), 200, 30000) : 2000;
         chatHistoryLimitEnabled = json.has("chatHistoryLimitEnabled") && json.get("chatHistoryLimitEnabled").getAsBoolean();
+        pingEnabled = !json.has("pingEnabled") || json.get("pingEnabled").getAsBoolean();
+        pingWithoutAt = !json.has("pingWithoutAt") || json.get("pingWithoutAt").getAsBoolean();
         groupPhotosRowMode = json.has("groupPhotosRowMode") && json.get("groupPhotosRowMode").getAsBoolean();
         screenshotsPanelOnLeft = json.has("screenshotsPanelOnLeft") && json.get("screenshotsPanelOnLeft").getAsBoolean();
         if (json.has("removeAnimMode")) {
@@ -701,6 +742,8 @@ public final class ChatRemasteredConfig {
         chatHistoryLines = 2000;
         chatHistoryLimitEnabled = false;
         chatSelectionEnabled = false;
+        pingEnabled = true;
+        pingWithoutAt = true;
     }
 
     public static String tr(String key, Object... args) {

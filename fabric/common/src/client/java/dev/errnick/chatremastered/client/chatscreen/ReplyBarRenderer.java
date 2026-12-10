@@ -1,6 +1,8 @@
 package dev.errnick.chatremastered.client.chatscreen;
 
 import dev.errnick.chatremastered.ImageCache;
+import dev.errnick.chatremastered.client.ui.CrIcon;
+import dev.errnick.chatremastered.client.ui.CrUi;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.ChatScreen;
@@ -59,36 +61,32 @@ public final class ReplyBarRenderer {
         int barX = bounds[0], barY = bounds[1], barW = bounds[2], barH = bounds[3];
 
         float ease = 1f - (1f - replyBarAnim) * (1f - replyBarAnim);
-        int alpha = Math.round(0xCC * ease);
-        int bgColor     = (alpha << 24) | 0x1A1A1A;
-        int accentColor = (Math.round(0xFF * ease) << 24) | 0x3366CC;
-        int textAlpha   = Math.round(0xFF * ease);
+        CrUi.roundedRectGradient(graphics, barX, barY, barW, barH, 4,
+                CrUi.withAlpha(CrUi.BG_TOP, ease), CrUi.withAlpha(CrUi.BG_BOTTOM, ease));
+        CrUi.roundedRect(graphics, barX + 2, barY + 2, 2, barH - 4, 1, CrUi.withAlpha(CrUi.ACCENT, ease));
 
-        graphics.fill(barX, barY, barX + barW, barY + barH, bgColor);
-        graphics.fill(barX, barY, barX + 2, barY + barH, accentColor);
-
+        int textAlpha = Math.round(0xFF * ease);
         int textY = barY + (barH - mc.font.lineHeight) / 2 + 1;
 
-        int closeX = barX + barW - 12;
-        boolean hoverClose = mouseX >= closeX - 2 && mouseX < closeX + 10
+        int closeAreaX = barX + barW - 14;
+        boolean hoverClose = mouseX >= closeAreaX && mouseX < closeAreaX + 12
                 && mouseY >= barY && mouseY < barY + barH;
-        int closeColor = (textAlpha << 24) | (hoverClose ? 0xFF4444 : 0x888888);
-        graphics.text(mc.font, "✕", closeX, textY, closeColor, false);
+        int closeTint = CrUi.withAlpha(hoverClose ? 0xFFFFFFFF : CrUi.TEXT_DIM, ease);
+        CrUi.icon(graphics, CrIcon.SIMPLE_CLOSE, closeAreaX + 1, barY + (barH - 10) / 2, 10, closeTint);
 
-        int contentX = barX + 5;
-        int maxW = closeX - contentX - 4;
+        int contentX = barX + 8;
+        int maxW = closeAreaX - contentX - 4;
 
-        String full;
+        CrUi.icon(graphics, CrIcon.REPLY, contentX, barY + (barH - 10) / 2, 10,
+                CrUi.withAlpha(CrUi.ACCENT, ease));
+        contentX += 12;
+
         if (replyImageId != null) {
             Identifier tex = ImageCache.getTexture(replyImageId);
             if (tex != null) {
-                String arrowStr = "↩ ";
-                graphics.text(mc.font, arrowStr, contentX, textY, (textAlpha << 24) | 0xBBBBBB, false);
-                contentX += mc.font.width(arrowStr);
-
                 int photoW = 10, photoH = 10;
                 dev.errnick.chatremastered.IntPair ts = ImageCache.getTexSize(replyImageId);
-                int srcW = ts != null && ts.getFirst() > 0  ? ts.getFirst()  : photoW;
+                int srcW = ts != null && ts.getFirst() > 0 ? ts.getFirst() : photoW;
                 int srcH = ts != null && ts.getSecond() > 0 ? ts.getSecond() : photoH;
 
                 float scale = Math.min((float) photoW / srcW, (float) photoH / srcH);
@@ -105,40 +103,26 @@ public final class ReplyBarRenderer {
                         0f, 0f,
                         srcW, srcH,
                         srcW, srcH,
-                        -1
+                        CrUi.withAlpha(0xFFFFFFFF, ease)
                 );
                 graphics.pose().popMatrix();
                 contentX += drawW + 3;
-                maxW = closeX - contentX - 4;
-            }
-
-            String suffix = replyText != null ? replyText : "";
-            if (replySenderName != null) {
-                MutableComponent label = buildReplyInputLabel(replySenderName, suffix, maxW, mc);
-                graphics.text(mc.font, label, contentX, textY, (textAlpha << 24) | 0xAAAAAA, false);
-                return;
-            } else {
-                full = "§7" + suffix;
-            }
-        } else {
-            String suffix = replyText != null ? replyText : "";
-            if (replySenderName != null) {
-                MutableComponent label2 = Component.empty();
-                label2.append(Component.literal("↩ ")
-                        .setStyle(Style.EMPTY.withColor(0xBBBBBB)));
-                label2.append(Component.literal(replySenderName)
-                        .setStyle(Style.EMPTY.withColor(0x3399EE)));
-                if (!suffix.isEmpty()) label2.append(Component.literal(": " + suffix)
-                        .setStyle(Style.EMPTY.withColor(0xAAAAAA)));
-                label2 = truncateInputLabel(label2, maxW, mc);
-                graphics.text(mc.font, label2, contentX, textY, (textAlpha << 24) | 0xAAAAAA, false);
-                return;
-            } else {
-                full = "↩ §7" + suffix;
+                maxW = closeAreaX - contentX - 4;
             }
         }
-        graphics.text(mc.font, truncateFormatted(mc, full, maxW),
-                contentX, textY, (textAlpha << 24) | 0xBBBBBB, false);
+
+        String suffix = replyText != null ? replyText : "";
+        if (replySenderName != null) {
+            MutableComponent label = buildReplyInputLabel(replySenderName, suffix, maxW, mc);
+            graphics.text(mc.font, label, contentX, textY, (textAlpha << 24) | 0x00E7E9EF, false);
+        } else {
+            MutableComponent label = Component.empty();
+            if (!suffix.isEmpty()) {
+                label.append(Component.literal(suffix).setStyle(Style.EMPTY.withColor(0x9AA1AD)));
+            }
+            graphics.text(mc.font, truncateInputLabel(label, maxW, mc), contentX, textY,
+                    (textAlpha << 24) | 0x00E7E9EF, false);
+        }
     }
 
     public static String truncateFormatted(Minecraft mc, String text, int maxWidth) {
@@ -166,9 +150,9 @@ public final class ReplyBarRenderer {
     public static MutableComponent buildReplyInputLabel(String sender, String suffix, int maxW, Minecraft mc) {
         MutableComponent label = Component.empty();
         label.append(Component.literal(sender)
-                .setStyle(Style.EMPTY.withColor(0x3399EE)));
+                .setStyle(Style.EMPTY.withColor(0xB39DDB)));
         if (!suffix.isEmpty()) label.append(Component.literal(": " + suffix)
-                .setStyle(Style.EMPTY.withColor(0xAAAAAA)));
+                .setStyle(Style.EMPTY.withColor(0x9AA1AD)));
         return truncateInputLabel(label, maxW, mc);
     }
 
@@ -189,7 +173,7 @@ public final class ReplyBarRenderer {
             remaining -= take;
         }
         result.append(Component.literal(ellipsis)
-                .setStyle(Style.EMPTY.withColor(0xAAAAAA)));
+                .setStyle(Style.EMPTY.withColor(0x9AA1AD)));
         return result;
     }
 }

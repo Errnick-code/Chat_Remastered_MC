@@ -35,7 +35,8 @@ public final class ChatComponentTooltipHelper {
 
         String created = meta.get("Created");
         if (created != null && !created.isEmpty()) {
-            addLine(lines, ChatRemasteredConfig.tr("chat-remastered.meta_time"), created);
+            addLine(lines, ChatRemasteredConfig.tr("chat-remastered.meta_time"),
+                    ChatRemasteredConfig.formatDateTimeFromIso(created, 0));
         }
 
         String shader = meta.get("Shaderpack");

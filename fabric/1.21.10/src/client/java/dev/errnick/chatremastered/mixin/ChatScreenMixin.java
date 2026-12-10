@@ -16,6 +16,7 @@ import dev.errnick.chatremastered.client.chatscreen.ChatLineLocator;
 import dev.errnick.chatremastered.client.chatscreen.ChatSelection;
 import dev.errnick.chatremastered.client.chatscreen.PendingCardRenderer;
 import dev.errnick.chatremastered.client.chatscreen.ReplyBarRenderer;
+import dev.errnick.chatremastered.client.ChatSenderNames;
 import net.minecraft.client.GuiMessage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -110,7 +111,6 @@ public class ChatScreenMixin {
     private String[] cr$menuIcons;
     private Runnable[] cr$menuActions;
     private int[] cr$menuColors;
-    private int cr$menuHoveredLast = -1;
     private float[] cr$menuItemAnim;
 
     private int cr$hoveredMsgLine = -1;
@@ -130,11 +130,6 @@ public class ChatScreenMixin {
     private static final long HIGHLIGHT_DURATION_MS = 2000L;
 
     private static final int MENU_W = 160;
-    private static final int MENU_ITEM_H = 14;
-    private static final int MENU_ITEM_PAD = 5;
-    private static final int MENU_PAD = 4;
-    private static final int MENU_ICON_W = 10;
-    private static final int MENU_ANIM_MS = 100;
 
     private net.minecraft.client.gui.components.CommandSuggestions cr$tagCommandSuggestions;
     private String cr$tagSuggestionsForText = null;
@@ -256,19 +251,11 @@ public class ChatScreenMixin {
         cr$menuActions = actions;
         cr$menuColors = colors;
         cr$menuItemAnim = new float[labels.length];
-        cr$menuHoveredLast = -1;
-        int maxTextW = 0;
-        for (int i = 0; i < labels.length; i++) {
-
-            int iconCol = icons[i].isEmpty() ? 0 : 11;
-            int w = iconCol + mc.font.width(labels[i]);
-            if (w > maxTextW) maxTextW = w;
-        }
-        cr$menuComputedW = maxTextW + MENU_PAD * 2 + 6;
-        int menuH = MENU_PAD * 2 + labels.length * MENU_ITEM_H + (labels.length - 1) * 2;
+        cr$menuComputedW = dev.errnick.chatremastered.client.ui.CrMenuRenderer.width(mc.font, labels);
+        int menuH = dev.errnick.chatremastered.client.ui.CrMenuRenderer.height(labels.length);
         cr$menuX = Math.min(ax, screenW - cr$menuComputedW - 4);
         cr$menuY = Math.min(ay, screenH - menuH - 4);
-        cr$menuOpenTime = System.currentTimeMillis();
+        cr$menuOpenTime = net.minecraft.Util.getMillis();
         cr$menuOpen = true;
     }
 
@@ -837,6 +824,7 @@ public class ChatScreenMixin {
                 input.setValue("");
                 cr$resetTagSuggestions();
                 cr$clearReply();
+                net.minecraft.client.Minecraft.getInstance().setScreen(null);
                 cir.setReturnValue(true);
                 return;
             }
@@ -863,6 +851,7 @@ public class ChatScreenMixin {
                 input.setValue("");
                 cr$resetTagSuggestions();
                 cr$clearReply();
+                net.minecraft.client.Minecraft.getInstance().setScreen(null);
                 cir.setReturnValue(true);
                 return;
             }
@@ -992,13 +981,14 @@ public class ChatScreenMixin {
 
         if (cr$menuOpen) {
             int n = cr$menuLabels.length;
-            int menuH = MENU_PAD * 2 + n * MENU_ITEM_H + (n - 1) * 2;
+            int menuH = dev.errnick.chatremastered.client.ui.CrMenuRenderer.height(n);
             boolean inside = mx >= cr$menuX && mx <= cr$menuX + cr$menuComputedW
                     && my >= cr$menuY && my <= cr$menuY + menuH;
             if (inside && event.button() == 0) {
                 for (int i = 0; i < n; i++) {
-                    int iy = cr$menuY + MENU_PAD + i * (MENU_ITEM_H + 2);
-                    if (mx >= cr$menuX + 1 && mx < cr$menuX + cr$menuComputedW - 1 && my >= iy && my < iy + MENU_ITEM_H) {
+                    int iy = dev.errnick.chatremastered.client.ui.CrMenuRenderer.itemY(cr$menuY, i);
+                    if (mx >= cr$menuX + 1 && mx < cr$menuX + cr$menuComputedW - 1
+                            && my >= iy && my < iy + dev.errnick.chatremastered.client.ui.CrMenuRenderer.ITEM_H) {
                         cr$menuActions[i].run();
                         break;
                     }
@@ -1538,8 +1528,6 @@ public class ChatScreenMixin {
 
     private void cr$startReply(Minecraft mc, int addedTime, String imageIdForLookup,
                                String text, String replyImageId) {
-        cr$replyAddedTime = addedTime;
-        cr$replyImageId = replyImageId;
         String sender = null;
         net.minecraft.network.chat.Component senderComp = null;
         boolean isPlayerMessage = false;
@@ -1582,7 +1570,8 @@ public class ChatScreenMixin {
 
                 if (content.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents tc) {
                     Object[] args = tc.getArgs();
-                    if (args.length >= 1 && args[0] instanceof net.minecraft.network.chat.Component nickComp) {
+                    if ("chat.type.text".equals(tc.getKey())
+                            && args.length >= 1 && args[0] instanceof net.minecraft.network.chat.Component nickComp) {
                         sender = ChatLineLocator.stripHeadPlaceholders(nickComp.getString()).trim();
                         senderComp = nickComp;
                         isPlayerMessage = true;
@@ -1590,17 +1579,20 @@ public class ChatScreenMixin {
                 }
 
                 if (sender == null) {
-                    String raw = content.getString();
+                    String raw = content.getString().trim();
                     if (raw.startsWith("<")) {
                         int end = raw.indexOf('>');
-                        if (end > 0) {
-                            sender = raw.substring(1, end);
+                        if (end > 1) {
+                            String candidate = raw.substring(1, end).trim();
+                            if (cr$isNick(candidate)) {
+                                sender = candidate;
 
-                            for (net.minecraft.network.chat.Component sib : content.getSiblings()) {
-                                if (sib.getString().equals(sender)) { senderComp = sib; break; }
+                                for (net.minecraft.network.chat.Component sib : content.getSiblings()) {
+                                    if (sib.getString().equals(sender)) { senderComp = sib; break; }
+                                }
+                                if (senderComp == null) senderComp = net.minecraft.network.chat.Component.literal(sender);
+                                isPlayerMessage = true;
                             }
-                            if (senderComp == null) senderComp = net.minecraft.network.chat.Component.literal(sender);
-                            isPlayerMessage = true;
                         }
                     }
                 }
@@ -1625,14 +1617,34 @@ public class ChatScreenMixin {
             }
         }
 
-        cr$replySenderName = isPlayerMessage ? ChatLineLocator.stripHeadPlaceholders(sender) : null;
+        String nick = isPlayerMessage ? ChatSenderNames.resolve(senderComp, sender) : null;
+        if (nick == null) {
+            isPlayerMessage = false;
+            senderComp = null;
+        }
+
+        if (ChatRemasteredConfig.getServerHasModVersion() == null) {
+            cr$clearReply();
+            if (input != null) {
+                input.setFocused(true);
+                if (nick != null && !input.getValue().contains("@" + nick)) {
+                    input.insertText("@" + nick + " ");
+                }
+                input.moveCursorToEnd(false);
+            }
+            return;
+        }
+
+        cr$replyAddedTime = addedTime;
+        cr$replyImageId = replyImageId;
+        cr$replySenderName = nick;
         cr$replySenderComp = isPlayerMessage ? senderComp : null;
 
         String cleanText = (text != null && !text.isBlank()) ? ChatLineLocator.stripHeadPlaceholders(text) : null;
-        if (cleanText != null && isPlayerMessage && sender != null) {
+        if (cleanText != null && nick != null) {
 
-            String nickPrefix1 = sender + "> ";
-            String nickPrefix2 = "<" + sender + "> ";
+            String nickPrefix1 = nick + "> ";
+            String nickPrefix2 = "<" + nick + "> ";
             if (cleanText.startsWith(nickPrefix2)) cleanText = cleanText.substring(nickPrefix2.length()).trim();
             else if (cleanText.startsWith(nickPrefix1)) cleanText = cleanText.substring(nickPrefix1.length()).trim();
         }
@@ -1646,6 +1658,13 @@ public class ChatScreenMixin {
         cr$replyText = (cleanText != null && !cleanText.isBlank()) ? cleanText : null;
 
         if (input != null) input.setFocused(true);
+    }
+
+    private static final java.util.regex.Pattern CR_NICK_PATTERN =
+            java.util.regex.Pattern.compile("^[A-Za-z0-9_.*]{2,20}$");
+
+    private static boolean cr$isNick(String value) {
+        return value != null && CR_NICK_PATTERN.matcher(value).matches();
     }
 
     private void cr$clearReply() {

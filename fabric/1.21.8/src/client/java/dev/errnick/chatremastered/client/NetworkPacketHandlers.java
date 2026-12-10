@@ -41,8 +41,8 @@ public final class NetworkPacketHandlers {
         registerChatPackets();
     }
 
-    private static final int HANDSHAKE_RETRY_MAX_ATTEMPTS = 5;
-    private static final long HANDSHAKE_RETRY_DELAY_MS = 4000L;
+    private static final int HANDSHAKE_RETRY_MAX_ATTEMPTS = 8;
+    private static final long HANDSHAKE_RETRY_DELAY_MS = 1000L;
 
     private static void registerConnectionEvents() {
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
@@ -67,13 +67,31 @@ public final class NetworkPacketHandlers {
             ChatRemasteredConfig.setServerHost(host);
             System.out.println("[Chat Remastered] Server host resolved: " + ChatRemasteredConfig.getServerHost());
 
+            Thread hello = new Thread(() -> {
+                try {
+                    Thread.sleep(400L);
+                } catch (InterruptedException e) {
+                    return;
+                }
+                mc.execute(() -> {
+                    if (mc.getConnection() != null && !ChatRemasteredConfig.isHandshakeComplete()
+                            && !ChatRemasteredConfig.isHandshakeIncompatible()) {
+                        ClientPlayNetworking.send(new ClientHelloPacket(ModProtocol.MOD_PROTOCOL_VERSION));
+                    }
+                });
+            });
+            hello.setDaemon(true);
+            hello.start();
+
             startHandshakeWatchdog();
         });
 
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-            ImageCache.clear();
-            ChatRemasteredStore.clear();
-            ChatRemasteredConfig.resetSession();
+            client.execute(() -> {
+                ImageCache.clear();
+                ChatRemasteredStore.clear();
+                ChatRemasteredConfig.resetSession();
+            });
         });
     }
 
@@ -115,6 +133,9 @@ public final class NetworkPacketHandlers {
                 context.client().execute(() -> {
                     String serverVersion = payload.serverProtocolVersion();
                     ChatRemasteredConfig.setServerHasModVersion(serverVersion);
+                    if (ChatRemasteredConfig.isHandshakeComplete()) {
+                        return;
+                    }
                     ClientPlayNetworking.send(new ClientHelloPacket(ModProtocol.MOD_PROTOCOL_VERSION));
                     if (!serverVersion.equals(ModProtocol.MOD_PROTOCOL_VERSION)) {
                         ChatComponent chat = Minecraft.getInstance().gui.getChat();
@@ -135,6 +156,7 @@ public final class NetworkPacketHandlers {
 
         ClientPlayNetworking.registerGlobalReceiver(ServerConfigPacket.TYPE, (payload, context) ->
                 context.client().execute(() -> {
+                    boolean announceConnect = !ChatRemasteredConfig.isHandshakeComplete();
                     ChatRemasteredConfig.setHandshakeComplete(true);
                     String res = payload.resolution();
                     if (res.equals("360") || res.equals("480") || res.equals("720") || res.equals("HD") || res.equals("2K")) {
@@ -153,7 +175,7 @@ public final class NetworkPacketHandlers {
 
                     ChatRemasteredConfig.setGifMaxDimServer(payload.gifMaxDim());
                     ChatRemasteredConfig.setMaxPhotosPerMessage(payload.maxPhotosPerMessage());
-                    Thread thread = new Thread(() -> pingTcpServer(context.client()));
+                    Thread thread = new Thread(() -> pingTcpServer(context.client(), announceConnect));
                     thread.setDaemon(true);
                     thread.start();
                 }));
@@ -166,16 +188,19 @@ public final class NetworkPacketHandlers {
                 }));
     }
 
-    private static void pingTcpServer(Minecraft mc) {
+    private static void pingTcpServer(Minecraft mc, boolean announce) {
         boolean ok = TcpImageClient.ping();
         ChatRemasteredConfig.setServerReachable(ok);
+        if (!announce) {
+            return;
+        }
         mc.execute(() -> {
             if (ok) {
                 mc.gui.getChat().addMessage(Component.literal("§8[Chat Remastered] §a✔ " + ChatRemasteredConfig.tr(
                         "chat-remastered.connected", (Object) ("§7" + ChatRemasteredConfig.getResolution() + "§a"))));
             } else {
                 mc.gui.getChat().addMessage(Component.literal("§8[Chat Remastered] §c✘ " + ChatRemasteredConfig.tr(
-                        "chat-remastered.no_tcp_connect", (Object) (ChatRemasteredConfig.getServerHost() + ":" + ChatRemasteredConfig.getImagePort()))));
+                        "chat-remastered.no_tcp_connect")));
             }
         });
     }

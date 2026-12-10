@@ -1,5 +1,6 @@
 package dev.errnick.chatremastered;
 
+import dev.errnick.chatremastered.client.ui.CrMenuRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -43,13 +44,32 @@ public class ChatRemasteredContextMenu extends Screen {
     private final int anchorY;
     private final Screen parent;
 
+    private int menuX;
+    private int menuY;
+    private int menuW;
+    private int menuH;
+    private long openTime;
+    private final float[] itemAnim;
+    private final String[] labels;
+    private final String[] icons;
+    private final int[] colors;
+
     public ChatRemasteredContextMenu(List<MenuItem> items, int anchorX, int anchorY, Screen parent) {
         super(Component.empty());
         this.items = items;
         this.anchorX = anchorX;
         this.anchorY = anchorY;
         this.parent = parent;
-        this.itemColors = new int[items.size()];
+        this.itemAnim = new float[items.size()];
+        this.labels = new String[items.size()];
+        this.icons = new String[items.size()];
+        this.colors = new int[items.size()];
+        for (int i = 0; i < items.size(); i++) {
+            MenuItem item = items.get(i);
+            labels[i] = item.getLabel();
+            icons[i] = item.getIcon();
+            colors[i] = 0;
+        }
     }
 
     public static ChatRemasteredContextMenu forImage(String imageId, int ax, int ay, Screen parent) {
@@ -77,115 +97,36 @@ public class ChatRemasteredContextMenu extends Screen {
         );
     }
 
-    private final int ITEM_W = 180;
-    private final int ITEM_H = 20;
-    private final int PAD = 6;
-    private final float RADIUS = 6f;
-    private final long ANIM_MS = 120L;
-
-    private int menuX = 0;
-    private int menuY = 0;
-    private long openTime = 0L;
-    private int hoveredIndex = -1;
-
-    private final int[] itemColors;
-
     @Override
     protected void init() {
-        openTime = System.currentTimeMillis();
-        int menuH = PAD * 2 + items.size() * ITEM_H + (items.size() - 1) * 2;
-        menuX = Math.min(anchorX, width - ITEM_W - PAD * 2);
-        menuY = Math.min(anchorY, height - menuH - PAD * 2);
+        openTime = net.minecraft.util.Util.getMillis();
+        menuW = CrMenuRenderer.width(font, labels);
+        menuH = CrMenuRenderer.height(items.size());
+        menuX = Math.min(anchorX, width - menuW - 8);
+        menuY = Math.min(anchorY, height - menuH - 8);
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
-        Minecraft mc = Minecraft.getInstance();
-        int menuH = PAD * 2 + items.size() * ITEM_H + (items.size() - 1) * 2;
-
-        float elapsed = (System.currentTimeMillis() - openTime);
-        float t = Math.min(elapsed / ANIM_MS, 1f);
-        float ease = 1f - (1f - t) * (1f - t);
-
-        graphics.pose().pushMatrix();
-        float cx = menuX + ITEM_W / 2f;
-        float cy = menuY;
-        graphics.pose().translate(cx, cy);
-        graphics.pose().scale(ease, ease);
-        graphics.pose().translate(-cx, -cy);
-
-        graphics.fill(menuX + 3, menuY + 3, menuX + ITEM_W + 3, menuY + menuH + 3, 0x44000000);
-        graphics.fill(menuX + 2, menuY + 2, menuX + ITEM_W + 2, menuY + menuH + 2, 0x22000000);
-
-        graphics.fill(menuX, menuY, menuX + ITEM_W, menuY + menuH, (int) 0xF52C2C2C);
-        graphics.fill(menuX, menuY, menuX + ITEM_W, menuY + 1, (int) 0xFF555555);
-        graphics.fill(menuX, menuY + menuH - 1, menuX + ITEM_W, menuY + menuH, (int) 0xFF555555);
-        graphics.fill(menuX, menuY, menuX + 1, menuY + menuH, (int) 0xFF555555);
-        graphics.fill(menuX + ITEM_W - 1, menuY, menuX + ITEM_W, menuY + menuH, (int) 0xFF555555);
-
-        hoveredIndex = -1;
-        for (int i = 0; i < items.size(); i++) {
-            MenuItem item = items.get(i);
-            int iy = menuY + PAD + i * (ITEM_H + 2);
-            boolean hovered = mouseX >= menuX + 1 && mouseX < menuX + ITEM_W - 1 && mouseY >= iy && mouseY < iy + ITEM_H;
-
-            if (hovered) {
-                hoveredIndex = i;
-            }
-
-            int targetBg = hovered ? (int) 0xFF3D6099 : 0x002C2C2C;
-            itemColors[i] = lerpColor(itemColors[i], targetBg, 0.25f);
-            if (hovered || (itemColors[i] >>> 24) > 5) {
-                graphics.fill(menuX + 2, iy, menuX + ITEM_W - 2, iy + ITEM_H, itemColors[i]);
-            }
-
-            int textColor = hovered ? (int) 0xFFFFFFFF : (int) 0xFFDDDDDD;
-            int textX = menuX + PAD + (!item.getIcon().isEmpty() ? 14 : 0);
-            int textY = iy + (ITEM_H - mc.font.lineHeight) / 2;
-            if (!item.getIcon().isEmpty()) {
-                graphics.text(mc.font, item.getIcon(), menuX + PAD - 1, textY, textColor, false);
-            }
-            graphics.text(mc.font, item.getLabel(), textX, textY, textColor, false);
-        }
-
-        graphics.pose().popMatrix();
-    }
-
-    private int lerpColor(int from, int to, float t) {
-        int fa = (from >>> 24) & 0xFF;
-        int fr = (from >>> 16) & 0xFF;
-        int fg = (from >>> 8) & 0xFF;
-        int fb = from & 0xFF;
-        int ta = (to >>> 24) & 0xFF;
-        int tr = (to >>> 16) & 0xFF;
-        int tg = (to >>> 8) & 0xFF;
-        int tb = to & 0xFF;
-        int a = clamp((int) (fa + (ta - fa) * t), 0, 255);
-        int r = clamp((int) (fr + (tr - fr) * t), 0, 255);
-        int g = clamp((int) (fg + (tg - fg) * t), 0, 255);
-        int b = clamp((int) (fb + (tb - fb) * t), 0, 255);
-        return (a << 24) | (r << 16) | (g << 8) | b;
-    }
-
-    private int clamp(int v, int min, int max) {
-        return Math.max(min, Math.min(max, v));
+        CrMenuRenderer.render(graphics, font, mouseX, mouseY,
+                menuX, menuY, menuW, openTime, labels, icons, colors, itemAnim);
     }
 
     @Override
     public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
         int mouseX = (int) event.x();
         int mouseY = (int) event.y();
-        int menuH = PAD * 2 + items.size() * ITEM_H + (items.size() - 1) * 2;
-        boolean inside = mouseX >= menuX && mouseX <= menuX + ITEM_W && mouseY >= menuY && mouseY <= menuY + menuH;
+        boolean inside = mouseX >= menuX && mouseX <= menuX + menuW
+                && mouseY >= menuY && mouseY <= menuY + menuH;
         if (!inside) {
             minecraft.setScreen(parent);
             return true;
         }
         for (int i = 0; i < items.size(); i++) {
-            MenuItem item = items.get(i);
-            int iy = menuY + PAD + i * (ITEM_H + 2);
-            if (mouseX >= menuX + 1 && mouseX < menuX + ITEM_W - 1 && mouseY >= iy && mouseY < iy + ITEM_H) {
-                item.getAction().run();
+            int iy = CrMenuRenderer.itemY(menuY, i);
+            if (mouseX >= menuX + 1 && mouseX < menuX + menuW - 1
+                    && mouseY >= iy && mouseY < iy + CrMenuRenderer.ITEM_H) {
+                items.get(i).getAction().run();
                 minecraft.setScreen(parent);
                 return true;
             }

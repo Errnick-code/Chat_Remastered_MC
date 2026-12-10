@@ -3,6 +3,9 @@ package dev.errnick.chatremastered;
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.errnick.chatremastered.client.ClientImageUtils;
 import dev.errnick.chatremastered.client.ScreenshotMetadataWriter;
+import dev.errnick.chatremastered.client.ui.CrIcon;
+import dev.errnick.chatremastered.client.ui.CrMenuRenderer;
+import dev.errnick.chatremastered.client.ui.CrUi;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -33,8 +36,13 @@ public final class ScreenshotsPanel {
     private static final int CLOSE_SIZE = 14;
     private static final int GAP = 8;
     private static final int CAPTION_H = 12;
+    private static final int CARD_PAD = 3;
+    private static final int CAPTION_GAP = 2;
+    private static final int CAPTION_LINE_H = 9;
+    private static final int CARD_BG = 0xFF1B1E25;
+    private static final int CARD_BG_HOVER = 0xFF242936;
+    private static final int CARD_BORDER = 0x1AFFFFFF;
     private static final int SCROLLBAR_W = 4;
-    private static final float ANIM_SPEED = 0.055f;
 
     private static final int FOLDER_BAR_H = 20;
     private static final int FOLDER_BTN_SIZE = 20;
@@ -96,9 +104,18 @@ public final class ScreenshotsPanel {
 
     private AtomicBoolean scanCancel = new AtomicBoolean(false);
     private volatile boolean folderDialogOpen = false;
+    private volatile java.util.List<Entry> cr$visibleEntries = java.util.Collections.emptyList();
+    private final java.util.concurrent.atomic.AtomicBoolean cr$loaderStarted = new java.util.concurrent.atomic.AtomicBoolean(false);
+    private volatile int cr$loadGen = 0;
 
     public boolean isOpen() {
         return open || openAnim > 0.001f;
+    }
+
+    public boolean isMouseOver(int screenW, int screenH, double mx, double my) {
+        if (!isOpen()) return false;
+        int px = panelX(screenW, screenH);
+        return mx >= px && mx < px + PANEL_W && my >= 0 && my < screenH;
     }
 
     public void open() {
@@ -180,6 +197,7 @@ public final class ScreenshotsPanel {
             Minecraft mc = Minecraft.getInstance();
             mc.execute(() -> {
                 if (myCancel.get()) return;
+                cr$loadGen++;
                 entries = found;
                 scanned = true;
                 scanning = false;
@@ -188,6 +206,8 @@ public final class ScreenshotsPanel {
     }
 
     public void releaseAll() {
+        cr$loadGen++;
+        cr$visibleEntries = java.util.Collections.emptyList();
         Minecraft mc = Minecraft.getInstance();
         for (Entry e : entries) {
             if (e.textureId != null) {
@@ -203,10 +223,9 @@ public final class ScreenshotsPanel {
 
     public void tick() {
         float target = open ? 1f : 0f;
-        if (openAnim < target) {
-            openAnim = Math.min(target, openAnim + ANIM_SPEED);
-        } else if (openAnim > target) {
-            openAnim = Math.max(target, openAnim - ANIM_SPEED);
+        openAnim = CrUi.approach(openAnim, target, CrUi.dtSeconds(), 18f);
+        if (Math.abs(openAnim - target) < 0.001f) {
+            openAnim = target;
         }
     }
 
@@ -225,10 +244,50 @@ public final class ScreenshotsPanel {
         return (panelWidth - PADDING * 2 - GAP) / 2;
     }
 
-    private int tileHeight(int panelWidth) {
-        int tw = thumbW(panelWidth);
-        int th = Math.max(1, Math.round(tw * 9f / 16f));
-        return th + CAPTION_H;
+    private int cr$photoMaxHeight(int colW) {
+        return Math.max(1, Math.round(colW * 1.5f));
+    }
+
+    private int[] cr$fitSize(Entry e, int colW) {
+        int iw = e.texW > 0 ? e.texW : 16;
+        int ih = e.texH > 0 ? e.texH : 9;
+        int maxW = Math.max(1, colW - CARD_PAD * 2);
+        int maxH = cr$photoMaxHeight(maxW);
+        float s = Math.min((float) maxW / iw, (float) maxH / ih);
+        return new int[]{Math.max(1, Math.round(iw * s)), Math.max(1, Math.round(ih * s))};
+    }
+
+    private int[] cr$rowHeights(java.util.List<Entry> list) {
+        int tw = thumbW(PANEL_W);
+        int rows = (list.size() + 1) / 2;
+        int[] hs = new int[rows];
+        for (int r = 0; r < rows; r++) {
+            int h = 0;
+            for (int c = 0; c < 2; c++) {
+                int i = r * 2 + c;
+                if (i >= list.size()) break;
+                h = Math.max(h, cr$fitSize(list.get(i), tw)[1]);
+            }
+            hs[r] = h + CARD_PAD * 2 + CAPTION_GAP + CAPTION_LINE_H;
+        }
+        return hs;
+    }
+
+    private int cr$contentHeight(int[] rowHs) {
+        int h = 0;
+        for (int i = 0; i < rowHs.length; i++) {
+            if (i > 0) h += GAP;
+            h += rowHs[i];
+        }
+        return h;
+    }
+
+    private int cr$rowTopOffset(int[] rowHs, int row) {
+        int y = 0;
+        for (int i = 0; i < row && i < rowHs.length; i++) {
+            y += rowHs[i] + GAP;
+        }
+        return y;
     }
 
     public void render(GuiGraphics graphics, int screenW, int screenH, int mouseX, int mouseY) {
@@ -240,13 +299,12 @@ public final class ScreenshotsPanel {
         int px = panelX(screenW, screenH);
         int pw = PANEL_W;
 
-        graphics.fill(px, 0, px + pw, screenH, 0xE60A0A0A);
+        graphics.fillGradient(px, 0, px + pw, screenH, 0xF216181E, 0xF20A0B0E);
         boolean onLeft = ChatRemasteredConfig.getScreenshotsPanelOnLeft();
         int edgeX = onLeft ? px + pw - 1 : px;
-        graphics.fill(edgeX, 0, edgeX + 1, screenH, 0x55FFFFFF);
+        graphics.fill(edgeX, 0, edgeX + 1, screenH, 0x1AFFFFFF);
 
-        graphics.fill(px, 0, px + pw, HEADER_H, 0xF0050505);
-        graphics.fill(px, HEADER_H - 1, px + pw, HEADER_H, 0x33FFFFFF);
+        graphics.fill(px, HEADER_H - 1, px + pw, HEADER_H, 0x1AFFFFFF);
 
         Minecraft mc = Minecraft.getInstance();
 
@@ -256,14 +314,21 @@ public final class ScreenshotsPanel {
         if (mc.font.width(title) > maxTitleW) {
             title = mc.font.plainSubstrByWidth(title, maxTitleW - mc.font.width("…")) + "…";
         }
-        graphics.drawString(mc.font, title, px + PADDING, titleY, 0xFFFFFFFF, false);
+        graphics.drawString(mc.font, title, px + PADDING, titleY, 0xFFE8EAF0, true);
 
         int closeX = px + pw - CLOSE_SIZE - 4;
         int closeY = (HEADER_H - CLOSE_SIZE) / 2;
         boolean hoverClose = mouseX >= closeX && mouseX < closeX + CLOSE_SIZE
                 && mouseY >= closeY && mouseY < closeY + CLOSE_SIZE;
-        int closeColor = hoverClose ? 0xFFFF5555 : 0xAAFFFFFF;
-        graphics.drawCenteredString(mc.font, "✕", closeX + CLOSE_SIZE / 2, closeY + (CLOSE_SIZE - mc.font.lineHeight) / 2, closeColor);
+        if (hoverClose) {
+            graphics.fill(closeX - 2, closeY - 2, closeX + CLOSE_SIZE + 2, closeY + CLOSE_SIZE + 2, 0x1FFFFFFF);
+        }
+        int closeColor = hoverClose ? 0xFFFFFFFF : 0x99FFFFFF;
+        if (CrIcon.CLOSE.available()) {
+            CrUi.icon(graphics, "\u2715", closeX + (CLOSE_SIZE - 12) / 2, closeY + (CLOSE_SIZE - 12) / 2, 12, closeColor);
+        } else {
+            graphics.drawCenteredString(mc.font, "\u2715", closeX + CLOSE_SIZE / 2, closeY + (CLOSE_SIZE - mc.font.lineHeight) / 2, closeColor);
+        }
         if (hoverClose) {
             graphics.setComponentTooltipForNextFrame(mc.font,
                     java.util.List.of(Component.translatable("chat-remastered.panel_close")), mouseX, mouseY);
@@ -275,17 +340,17 @@ public final class ScreenshotsPanel {
         int listRight = px + pw - PADDING;
         int listW = listRight - listLeft;
         int tw = thumbW(pw);
-        int tileH = tileHeight(pw);
+        java.util.List<Entry> list = entries;
+        int[] rowHs = cr$rowHeights(list);
+        int contentH = cr$contentHeight(rowHs);
 
         if (!scanned && scanning) {
             graphics.drawString(mc.font, ChatRemasteredConfig.tr("chat-remastered.screenshots_loading"),
                     listLeft, listTop, 0xFFAAAAAA, false);
-        } else if (scanned && entries.isEmpty()) {
+        } else if (scanned && list.isEmpty()) {
             graphics.drawString(mc.font, ChatRemasteredConfig.tr("chat-remastered.screenshots_empty"),
                     listLeft, listTop, 0xFFAAAAAA, false);
         } else {
-            int rows = (entries.size() + 1) / 2;
-            int contentH = rows * tileH + Math.max(0, rows - 1) * GAP;
             int viewH = listBottom - listTop;
             int maxScroll = Math.max(0, contentH - viewH);
             scrollY = Mth.clamp(scrollY, 0, maxScroll);
@@ -293,16 +358,20 @@ public final class ScreenshotsPanel {
             boolean needsScrollbar = contentH > viewH;
             graphics.enableScissor(listLeft, listTop, listRight + 1, listBottom + 1);
 
-            for (int i = 0; i < entries.size(); i++) {
+            java.util.List<Entry> visibleNow = new java.util.ArrayList<>();
+            for (int i = 0; i < list.size(); i++) {
                 int row = i / 2;
                 int col = i % 2;
-                int tileY = listTop + row * (tileH + GAP) - scrollY;
-                if (tileY + tileH < listTop || tileY > listBottom) {
+                int tileY = listTop + cr$rowTopOffset(rowHs, row) - scrollY;
+                if (tileY + rowHs[row] < listTop || tileY > listBottom) {
                     continue;
                 }
                 int tileX = listLeft + col * (tw + GAP);
-                renderTile(graphics, mc, entries.get(i), tileX, tileY, tw, mouseX, mouseY);
+                visibleNow.add(list.get(i));
+                renderTile(graphics, mc, list.get(i), tileX, tileY, tw, mouseX, mouseY);
             }
+            cr$visibleEntries = visibleNow;
+            cr$ensureLoader();
 
             graphics.disableScissor();
 
@@ -310,12 +379,16 @@ public final class ScreenshotsPanel {
                 int trackX = listRight + 2;
                 int trackTop = listTop;
                 int trackH = viewH;
-                graphics.fill(trackX, trackTop, trackX + SCROLLBAR_W, trackTop + trackH, 0x33FFFFFF);
+                graphics.fill(trackX, trackTop, trackX + SCROLLBAR_W, trackTop + trackH, 0x10FFFFFF);
                 int thumbH = Math.max(16, (int) ((long) viewH * viewH / contentH));
                 int thumbY = trackTop + (int) ((long) (viewH - thumbH) * scrollY / Math.max(1, maxScroll));
-                graphics.fill(trackX, thumbY, trackX + SCROLLBAR_W, thumbY + thumbH, 0xAAFFFFFF);
+                CrUi.roundedRect(graphics, trackX, thumbY, SCROLLBAR_W - 1, thumbH, (SCROLLBAR_W - 1) / 2, 0x3DFFFFFF);
             }
         }
+
+        int footerTop = listBottom + GAP / 2;
+        graphics.fill(px, footerTop, px + pw, screenH, 0xF20A0B0E);
+        graphics.fill(px, footerTop, px + pw, footerTop + 1, CrUi.SEPARATOR);
 
         cr$renderFolderBar(graphics, mc, px, pw, screenW, screenH, mouseX, mouseY);
 
@@ -339,7 +412,7 @@ public final class ScreenshotsPanel {
         int barRight = px + pw - PADDING;
         int barW = barRight - barLeft;
 
-        graphics.fill(barLeft, barTop, barRight, barTop + FOLDER_BAR_H, 0xCC101010);
+        CrUi.roundedRect(graphics, barLeft, barTop, barW, FOLDER_BAR_H, 5, 0xFF121419);
 
         int contentW = cr$folderBarContentW();
         int maxScrollX = Math.max(0, contentW - barW);
@@ -375,6 +448,14 @@ public final class ScreenshotsPanel {
                     ? (active || hover ? SCREENSHOTS_ACTIVE_TEX : SCREENSHOTS_TEX)
                     : (active || hover ? FOLDER_ACTIVE_TEX : FOLDER_TEX);
             if (x + FOLDER_BTN_SIZE >= barLeft && x <= barRight) {
+                if (active || hover) {
+                    graphics.fill(x, barTop, x + FOLDER_BTN_SIZE, barTop + FOLDER_BTN_SIZE,
+                            active ? 0x22FFFFFF : 0x12FFFFFF);
+                }
+                if (active) {
+                    graphics.fill(x + 5, barTop + FOLDER_BTN_SIZE - 2, x + FOLDER_BTN_SIZE - 5,
+                            barTop + FOLDER_BTN_SIZE, CrUi.ACCENT);
+                }
                 graphics.blit(RenderPipelines.GUI_TEXTURED, tex, x, barTop, 0f, 0f, FOLDER_BTN_SIZE, FOLDER_BTN_SIZE, FOLDER_BTN_SIZE, FOLDER_BTN_SIZE);
             }
             x += FOLDER_BTN_SIZE + FOLDER_BTN_GAP;
@@ -391,6 +472,9 @@ public final class ScreenshotsPanel {
                     mouseX, mouseY);
         }
         if (x + FOLDER_BTN_SIZE >= barLeft && x <= barRight) {
+            if (hoverAdd) {
+                graphics.fill(x, barTop, x + FOLDER_BTN_SIZE, barTop + FOLDER_BTN_SIZE, 0x12FFFFFF);
+            }
             Identifier addTex = hoverAdd ? ADD_ACTIVE_TEX : ADD_TEX;
             graphics.blit(RenderPipelines.GUI_TEXTURED, addTex, x, barTop, 0f, 0f, FOLDER_BTN_SIZE, FOLDER_BTN_SIZE, FOLDER_BTN_SIZE, FOLDER_BTN_SIZE);
         }
@@ -399,122 +483,127 @@ public final class ScreenshotsPanel {
     }
 
     private void renderTile(GuiGraphics graphics, Minecraft mc, Entry e, int x, int y, int w, int mouseX, int mouseY) {
-        int th = Math.max(1, Math.round(w * 9f / 16f));
-
-        boolean hover = mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + th;
-
-        graphics.fill(x, y, x + w, y + th, 0xFF1E1E1E);
-
-        ensureThumbLoading(e);
-
-        if (e.textureId != null) {
-            float scaleX = (float) w / e.texW;
-            float scaleY = (float) th / e.texH;
-            float s = Math.min(scaleX, scaleY);
-            int fitW = Math.max(1, Math.round(e.texW * s));
-            int fitH = Math.max(1, Math.round(e.texH * s));
-            int offX = (w - fitW) / 2;
-            int offY = (th - fitH) / 2;
-            graphics.pose().pushMatrix();
-            graphics.pose().translate(x + offX, y + offY);
-            graphics.pose().scale(s, s);
-            graphics.blit(RenderPipelines.GUI_TEXTURED, e.textureId, 0, 0, 0f, 0f, e.texW, e.texH, e.texW, e.texH, -1);
-            graphics.pose().popMatrix();
-        } else if (e.loadFailed) {
-            graphics.drawCenteredString(mc.font, "?", x + w / 2, y + th / 2 - mc.font.lineHeight / 2, 0xFF888888);
-        } else {
-
-            graphics.drawCenteredString(mc.font, "🖼", x + w / 2, y + th / 2 - mc.font.lineHeight / 2, 0xFF666666);
-        }
+        int cardH = CARD_PAD * 2 + cr$fitSize(e, w)[1] + CAPTION_GAP + CAPTION_LINE_H;
+        boolean hover = mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + cardH;
 
         if (hover) {
-            graphics.fill(x, y, x + w, y + th, 0x22FFFFFF);
+            CrUi.roundedRect(graphics, x, y, w, cardH, 4, CrUi.ACCENT);
+            CrUi.roundedRect(graphics, x + 1, y + 1, w - 2, cardH - 2, 3, CARD_BG_HOVER);
+        } else {
+            CrUi.roundedRect(graphics, x, y, w, cardH, 4, CARD_BG);
         }
-        int borderColor = hover ? 0x88FFFFFF : 0x44FFFFFF;
-        graphics.fill(x, y, x + w, y + 1, borderColor);
-        graphics.fill(x, y + th - 1, x + w, y + th, borderColor);
-        graphics.fill(x, y + 1, x + 1, y + th - 1, borderColor);
-        graphics.fill(x + w - 1, y + 1, x + w, y + th - 1, borderColor);
 
-        ensureMetaLoading(e);
-        String caption = e.caption != null ? e.caption : "";
-        if (mc.font.width(caption) > w) {
-            caption = mc.font.plainSubstrByWidth(caption, w - mc.font.width("…")) + "…";
+        int innerW = Math.max(1, w - CARD_PAD * 2);
+        int[] fs = cr$fitSize(e, w);
+        int fitW = fs[0];
+        int fitH = fs[1];
+        int imgX = x + CARD_PAD + (innerW - fitW) / 2;
+        int imgY = y + CARD_PAD;
+
+        if (e.textureId != null) {
+            graphics.pose().pushMatrix();
+            graphics.pose().translate(imgX, imgY);
+            graphics.pose().scale((float) fitW / Math.max(1, e.texW), (float) fitH / Math.max(1, e.texH));
+            graphics.blit(RenderPipelines.GUI_TEXTURED, e.textureId, 0, 0, 0f, 0f, e.texW, e.texH, e.texW, e.texH, -1);
+            graphics.pose().popMatrix();
+        } else {
+            graphics.fill(imgX, imgY, imgX + fitW, imgY + fitH, 0xFF14161A);
+            if (e.loadFailed) {
+                String q = "?";
+                graphics.drawString(mc.font, q, imgX + (fitW - mc.font.width(q)) / 2, imgY + (fitH - mc.font.lineHeight) / 2, 0xFF888888, false);
+            } else {
+                CrUi.icon(graphics, "\ud83d\uddbc", imgX + (fitW - 12) / 2, imgY + (fitH - 12) / 2, 12, 0xFF666666);
+            }
         }
-        graphics.drawString(mc.font, caption, x, y + th + 2, 0xFF999999, false);
+
+        String caption = e.caption != null ? e.caption : "";
+        if (mc.font.width(caption) > innerW) {
+            caption = mc.font.plainSubstrByWidth(caption, innerW - mc.font.width("…")) + "…";
+        }
+        graphics.drawString(mc.font, caption, x + CARD_PAD, imgY + fitH + CAPTION_GAP, hover ? CrUi.TEXT : CrUi.TEXT_DIM, false);
     }
 
-    private void ensureThumbLoading(Entry e) {
-        if (e.textureId != null || e.loading || e.loadFailed) {
-            return;
-        }
-        e.loading = true;
-        IO_POOL.submit(() -> {
+    private void cr$ensureLoader() {
+        if (!cr$loaderStarted.compareAndSet(false, true)) return;
+        Thread t = new Thread(this::cr$loaderLoop, "Chat Remastered-ScreenshotLoader");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void cr$loaderLoop() {
+        while (true) {
+            Entry next = null;
+            for (Entry e : cr$visibleEntries) {
+                if (e.textureId == null && !e.loading && !e.loadFailed) { next = e; break; }
+                if (e.textureId != null && !e.metaLoaded && !e.metaLoading) { next = e; break; }
+            }
+            if (next == null) {
+                try { Thread.sleep(30L); } catch (InterruptedException ie) { return; }
+                continue;
+            }
             try {
-                byte[] bytes = Files.readAllBytes(e.file.toPath());
-                BufferedImage src = ClientImageUtils.readPng(bytes);
-                if (src == null) {
-                    Minecraft.getInstance().execute(() -> {
-                        e.loading = false;
-                        e.loadFailed = true;
-                    });
-                    return;
-                }
-                int maxDim = 256;
-                double scale = Math.min(1.0, Math.min((double) maxDim / src.getWidth(), (double) maxDim / src.getHeight()));
-                BufferedImage scaled = ClientImageUtils.scaleImage(src, scale, BufferedImage.TYPE_INT_ARGB);
-                byte[] pngBytes = ClientImageUtils.toPng(scaled);
-                Minecraft.getInstance().execute(() -> {
-                    try {
-                        NativeImage nativeImage = NativeImage.read(pngBytes);
-                        Identifier texId = Identifier.fromNamespaceAndPath(
-                                "chat-remastered", "screenshots_panel_" + Integer.toHexString(System.identityHashCode(e)) + "_" + System.nanoTime());
-                        Minecraft.getInstance().getTextureManager().register(texId,
-                                new SmoothDynamicTexture(() -> "chat-remastered-screenshots-panel", nativeImage));
-                        e.textureId = texId;
-                        e.texW = scaled.getWidth();
-                        e.texH = scaled.getHeight();
-                        e.loading = false;
-                    } catch (Exception ex) {
-                        e.loading = false;
-                        e.loadFailed = true;
-                    }
-                });
-            } catch (Exception ex) {
-                Minecraft.getInstance().execute(() -> {
+                if (next.textureId == null) cr$loadThumb(next);
+                if (!next.metaLoaded && !next.metaLoading) cr$loadMeta(next);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private void cr$loadThumb(Entry e) {
+        e.loading = true;
+        int gen = cr$loadGen;
+        try {
+            if (gen != cr$loadGen || !cr$visibleEntries.contains(e)) { e.loading = false; return; }
+            byte[] bytes = Files.readAllBytes(e.file.toPath());
+            BufferedImage src = ClientImageUtils.readPng(bytes);
+            if (src == null) { e.loading = false; e.loadFailed = true; return; }
+            int maxDim = 256;
+            double scale = Math.min(1.0, Math.min((double) maxDim / src.getWidth(), (double) maxDim / src.getHeight()));
+            BufferedImage scaled = ClientImageUtils.scaleImage(src, scale, BufferedImage.TYPE_INT_ARGB);
+            byte[] pngBytes = ClientImageUtils.toPng(scaled);
+            int sw = scaled.getWidth();
+            int sh = scaled.getHeight();
+            Minecraft.getInstance().execute(() -> {
+                if (gen != cr$loadGen || !entries.contains(e)) { e.loading = false; return; }
+                try {
+                    NativeImage nativeImage = NativeImage.read(pngBytes);
+                    Identifier texId = Identifier.fromNamespaceAndPath(
+                            "chat-remastered", "screenshots_panel_" + Integer.toHexString(System.identityHashCode(e)) + "_" + System.nanoTime());
+                    Minecraft.getInstance().getTextureManager().register(texId,
+                            new SmoothDynamicTexture(() -> "chat-remastered-screenshots-panel", nativeImage));
+                    e.textureId = texId;
+                    e.texW = sw;
+                    e.texH = sh;
+                    e.loading = false;
+                } catch (Exception ex) {
                     e.loading = false;
                     e.loadFailed = true;
-                });
-            }
-        });
+                }
+            });
+        } catch (Exception ex) {
+            e.loading = false;
+            e.loadFailed = true;
+        }
     }
 
-    private void ensureMetaLoading(Entry e) {
-        if (e.metaLoaded || e.metaLoading) {
-            return;
-        }
+    private void cr$loadMeta(Entry e) {
         e.metaLoading = true;
-        IO_POOL.submit(() -> {
-            String caption;
-            try {
-                byte[] bytes = Files.readAllBytes(e.file.toPath());
-                Map<String, String> fields = ScreenshotMetadataWriter.readMetadata(bytes);
-                String created = fields.get("Created");
-                if (created != null && !created.isBlank()) {
-                    caption = created;
-                } else {
-                    caption = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new java.util.Date(e.lastModified));
-                }
-            } catch (Exception ex) {
-                caption = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new java.util.Date(e.lastModified));
+        String caption;
+        try {
+            byte[] bytes = Files.readAllBytes(e.file.toPath());
+            Map<String, String> fields = ScreenshotMetadataWriter.readMetadata(bytes);
+            String created = fields.get("Created");
+            if (created != null && !created.isBlank()) {
+                caption = ChatRemasteredConfig.formatDateTimeFromIso(created, e.lastModified);
+            } else {
+                caption = ChatRemasteredConfig.formatDateTime(e.lastModified);
             }
-            String finalCaption = caption;
-            Minecraft.getInstance().execute(() -> {
-                e.caption = finalCaption;
-                e.metaLoaded = true;
-                e.metaLoading = false;
-            });
-        });
+        } catch (Exception ex) {
+            caption = ChatRemasteredConfig.formatDateTime(e.lastModified);
+        }
+        e.caption = caption;
+        e.metaLoaded = true;
+        e.metaLoading = false;
     }
 
     public boolean mouseClicked(int screenW, int screenH, double mx, double my, int button) {
@@ -549,9 +638,8 @@ public final class ScreenshotsPanel {
         }
 
         if (!insidePanel) {
-
             close();
-            return true;
+            return false;
         }
 
         if (cr$handleFolderBarClick(px, pw, screenH, mx, my, button)) {
@@ -563,10 +651,9 @@ public final class ScreenshotsPanel {
         int listLeft = px + PADDING;
         int listRight = px + pw - PADDING;
         int tw = thumbW(pw);
-        int tileH = tileHeight(pw);
-
-        int rows = (entries.size() + 1) / 2;
-        int contentH = rows * tileH + Math.max(0, rows - 1) * GAP;
+        java.util.List<Entry> list = entries;
+        int[] rowHs = cr$rowHeights(list);
+        int contentH = cr$contentHeight(rowHs);
         int viewH = listBottom - listTop;
         int maxScroll = Math.max(0, contentH - viewH);
 
@@ -580,15 +667,14 @@ public final class ScreenshotsPanel {
         }
 
         if (my >= listTop && my < listBottom && mx >= listLeft && mx < listRight) {
-            for (int i = 0; i < entries.size(); i++) {
+            for (int i = 0; i < list.size(); i++) {
                 int row = i / 2;
                 int col = i % 2;
-                int tileY = listTop + row * (tileH + GAP) - scrollY;
-                int thH = Math.max(1, Math.round(tw * 9f / 16f));
-                if (my >= tileY && my < tileY + thH) {
-                    int tileX = listLeft + col * (tw + GAP);
+                int tileY = listTop + cr$rowTopOffset(rowHs, row) - scrollY;
+                int tileX = listLeft + col * (tw + GAP);
+                if (my >= tileY && my < tileY + rowHs[row]) {
                     if (mx >= tileX && mx < tileX + tw) {
-                        Entry entry = entries.get(i);
+                        Entry entry = list.get(i);
                         if (button == 0) {
                             onTileClicked(entry);
                         } else {
@@ -693,10 +779,6 @@ public final class ScreenshotsPanel {
     private Entry ctxMenuEntry = null;
     private int ctxMenuFolderIndex = -1;
     private int ctxMenuX, ctxMenuY;
-    private static final int CTX_ITEM_H = 14;
-    private static final int CTX_PAD = 4;
-    private static final int CTX_ICON_COL = 11;
-    private static final int CTX_ANIM_MS = 100;
     private long ctxMenuOpenTime = 0L;
     private float[] ctxMenuItemAnim = new float[0];
 
@@ -705,7 +787,7 @@ public final class ScreenshotsPanel {
         ctxMenuFolderIndex = -1;
         ctxMenuX = (int) mx;
         ctxMenuY = (int) my;
-        ctxMenuOpenTime = System.currentTimeMillis();
+        ctxMenuOpenTime = Util.getMillis();
         ctxMenuItemAnim = new float[cr$contextMenuHasDelete() ? 2 : 1];
     }
 
@@ -714,7 +796,7 @@ public final class ScreenshotsPanel {
         ctxMenuFolderIndex = index;
         ctxMenuX = (int) mx;
         ctxMenuY = (int) my;
-        ctxMenuOpenTime = System.currentTimeMillis();
+        ctxMenuOpenTime = Util.getMillis();
         ctxMenuItemAnim = new float[cr$contextMenuHasDelete() ? 2 : 1];
     }
 
@@ -723,28 +805,47 @@ public final class ScreenshotsPanel {
         return ctxMenuFolderIndex > 0;
     }
 
-    private int cr$contextMenuWidth() {
-        Minecraft mc = Minecraft.getInstance();
+    private String[] cr$contextMenuLabels() {
         String openLabel = ChatRemasteredConfig.tr("chat-remastered.ctx_open_folder");
-        int w = mc.font.width(openLabel);
-        if (cr$contextMenuHasDelete()) {
-            String delLabel = ctxMenuEntry != null
-                    ? ChatRemasteredConfig.tr("chat-remastered.ctx_delete_screenshot")
-                    : ChatRemasteredConfig.tr("chat-remastered.ctx_remove_folder");
-            w = Math.max(w, mc.font.width(delLabel));
+        if (!cr$contextMenuHasDelete()) {
+            return new String[] { openLabel };
         }
-        return w + CTX_PAD * 2 + 4 + CTX_ICON_COL;
+        String delLabel = ctxMenuEntry != null
+                ? ChatRemasteredConfig.tr("chat-remastered.ctx_delete_screenshot")
+                : ChatRemasteredConfig.tr("chat-remastered.ctx_remove_folder");
+        return new String[] { openLabel, delLabel };
+    }
+
+    private String[] cr$contextMenuIcons() {
+        return cr$contextMenuHasDelete() ? new String[] { "\ud83d\udcc1", "\ud83d\uddd1" } : new String[] { "\ud83d\udcc1" };
+    }
+
+    private int[] cr$contextMenuColors() {
+        return cr$contextMenuHasDelete()
+                ? new int[] { CrUi.TEXT, CrUi.DANGER }
+                : new int[] { CrUi.TEXT };
+    }
+
+    private int cr$contextMenuWidth() {
+        return CrMenuRenderer.width(Minecraft.getInstance().font, cr$contextMenuLabels());
     }
 
     private boolean cr$handleContextMenuClick(double mx, double my, int button) {
         boolean hasDelete = cr$contextMenuHasDelete();
         int menuW = cr$contextMenuWidth();
         int itemCount = hasDelete ? 2 : 1;
-        int menuH = CTX_PAD * 2 + CTX_ITEM_H * itemCount + (itemCount - 1) * 2;
+        int menuH = CrMenuRenderer.height(itemCount);
         boolean inside = mx >= ctxMenuX && mx < ctxMenuX + menuW && my >= ctxMenuY && my < ctxMenuY + menuH;
 
         if (button == 0 && inside) {
-            int idx = (int) ((my - ctxMenuY - CTX_PAD) / (CTX_ITEM_H + 2));
+            int idx = -1;
+            for (int i = 0; i < itemCount; i++) {
+                int iy = CrMenuRenderer.itemY(ctxMenuY, i);
+                if (my >= iy && my < iy + CrMenuRenderer.ITEM_H) {
+                    idx = i;
+                    break;
+                }
+            }
             if (ctxMenuEntry != null) {
                 Entry target = ctxMenuEntry;
                 if (idx == 0) {
@@ -802,107 +903,18 @@ public final class ScreenshotsPanel {
     private void cr$renderContextMenu(GuiGraphics graphics, int screenW, int screenH, int mouseX, int mouseY) {
         if (ctxMenuEntry == null && ctxMenuFolderIndex == -1) return;
         Minecraft mc = Minecraft.getInstance();
-        boolean hasDelete = cr$contextMenuHasDelete();
-        int menuW = cr$contextMenuWidth();
-        int itemCount = hasDelete ? 2 : 1;
-        int menuH = CTX_PAD * 2 + CTX_ITEM_H * itemCount + (itemCount - 1) * 2;
-        int mxPos = Math.min(ctxMenuX, screenW - menuW - 2);
-        int myPos = Math.min(ctxMenuY, screenH - menuH - 2);
-        ctxMenuX = mxPos;
-        ctxMenuY = myPos;
-
-        if (ctxMenuItemAnim.length != itemCount) {
-            ctxMenuItemAnim = new float[itemCount];
+        String[] labels = cr$contextMenuLabels();
+        String[] icons = cr$contextMenuIcons();
+        int[] colors = cr$contextMenuColors();
+        int menuW = CrMenuRenderer.width(mc.font, labels);
+        int menuH = CrMenuRenderer.height(labels.length);
+        ctxMenuX = Math.min(ctxMenuX, screenW - menuW - 2);
+        ctxMenuY = Math.min(ctxMenuY, screenH - menuH - 2);
+        if (ctxMenuItemAnim.length != labels.length) {
+            ctxMenuItemAnim = new float[labels.length];
         }
-
-        float elapsed = System.currentTimeMillis() - ctxMenuOpenTime;
-        float t = Math.min(1f, elapsed / CTX_ANIM_MS);
-        float ease = 1f - (1f - t) * (1f - t) * (1f - t);
-        int visibleH = Math.round(menuH * ease);
-        float alpha = Math.min(1f, t * 2f);
-
-        int mx0 = mxPos, my0 = myPos;
-        int mx1 = mx0 + menuW, my1 = my0 + menuH;
-        int clipBot = my0 + visibleH;
-
-        int shadowAlpha = Math.round(0x55 * alpha);
-        for (int s = 4; s >= 1; s--) {
-            int sa = shadowAlpha / s;
-            cr$ctxFillClipped(graphics, mx0 + s, my0 + s, mx1 + s, Math.min(clipBot + s, my1 + s),
-                    (sa << 24), my0, clipBot + s);
-        }
-
-        int bgAlpha = Math.round(0xEC * alpha);
-        cr$ctxFillClipped(graphics, mx0, my0, mx1, clipBot, (bgAlpha << 24) | 0x1E1E1E, my0, clipBot);
-
-        int borderAlpha = Math.round(0xFF * alpha);
-        int borderColor = (borderAlpha << 24) | 0x3A3A3A;
-        cr$ctxFillClipped(graphics, mx0, my0, mx1, my0 + 1, borderColor, my0, clipBot);
-        cr$ctxFillClipped(graphics, mx0, my1 - 1, mx1, my1, borderColor, my0, clipBot);
-        cr$ctxFillClipped(graphics, mx0, my0, mx0 + 1, my1, borderColor, my0, clipBot);
-        cr$ctxFillClipped(graphics, mx1 - 1, my0, mx1, my1, borderColor, my0, clipBot);
-        graphics.fill(mx0, my0, mx0 + 3, my0 + 1, 0); graphics.fill(mx0, my0, mx0 + 1, my0 + 3, 0);
-        graphics.fill(mx1 - 3, my0, mx1, my0 + 1, 0); graphics.fill(mx1 - 1, my0, mx1, my0 + 3, 0);
-        if (clipBot >= my1) {
-            graphics.fill(mx0, my1 - 1, mx0 + 3, my1, 0); graphics.fill(mx0, my1 - 3, mx0 + 1, my1, 0);
-            graphics.fill(mx1 - 3, my1 - 1, mx1, my1, 0); graphics.fill(mx1 - 1, my1 - 3, mx1, my1, 0);
-        }
-
-        String openLabel = ChatRemasteredConfig.tr("chat-remastered.ctx_open_folder");
-        String delLabel = ctxMenuEntry != null
-                ? ChatRemasteredConfig.tr("chat-remastered.ctx_delete_screenshot")
-                : ChatRemasteredConfig.tr("chat-remastered.ctx_remove_folder");
-        String[] labels = hasDelete ? new String[] { openLabel, delLabel } : new String[] { openLabel };
-        String[] icons = hasDelete ? new String[] { "📁", "🗑" } : new String[] { "📁" };
-
-        for (int i = 0; i < labels.length; i++) {
-            int iy = my0 + CTX_PAD + i * (CTX_ITEM_H + 2);
-            int iy2 = iy + CTX_ITEM_H;
-            if (iy >= clipBot) break;
-
-            boolean hovered = mouseX >= mx0 + 2 && mouseX < mx1 - 2 && mouseY >= iy && mouseY < iy2;
-            float target = hovered ? 1f : 0f;
-            ctxMenuItemAnim[i] += (target - ctxMenuItemAnim[i]) * 0.3f;
-            float a = ctxMenuItemAnim[i];
-            if (a > 0.01f) {
-                int hAlpha = Math.round(0xFF * a * alpha);
-                boolean isRedItem = hasDelete && i == 1;
-                int hR, hG, hB;
-                if (isRedItem) {
-                    hR = (int) (0x2B + (0xC0 - 0x2B) * a);
-                    hG = (int) (0x2B + (0x39 - 0x2B) * a);
-                    hB = (int) (0x2B + (0x2B - 0x2B) * a);
-                } else {
-                    hR = (int) (0x2B + (0x00 - 0x2B) * a);
-                    hG = (int) (0x2B + (0x78 - 0x2B) * a);
-                    hB = (int) (0x2B + (0xD4 - 0x2B) * a);
-                }
-                int hoverColor = (hAlpha << 24) | (hR << 16) | (hG << 8) | hB;
-                int hx0 = mx0 + 3, hx1 = mx1 - 3;
-                int clipIy2 = Math.min(iy2, clipBot);
-                cr$ctxFillClipped(graphics, hx0, iy, hx1, clipIy2, hoverColor, my0, clipBot);
-                cr$ctxFillClipped(graphics, hx0 + 1, iy - 1, hx1 - 1, iy, hoverColor, my0, clipBot);
-                cr$ctxFillClipped(graphics, hx0 + 1, iy2, hx1 - 1, iy2 + 1, hoverColor, my0, clipBot);
-                cr$ctxFillClipped(graphics, hx0 - 1, iy + 1, hx0, iy2 - 1, hoverColor, my0, clipBot);
-                cr$ctxFillClipped(graphics, hx1, iy + 1, hx1 + 1, iy2 - 1, hoverColor, my0, clipBot);
-            }
-
-            if (iy2 > clipBot) continue;
-
-            int textAlpha = Math.round(0xFF * alpha);
-            int baseColor = (hasDelete && i == 1) ? 0xFF6B6B : 0xE0E0E0;
-            int textColor = hovered ? (textAlpha << 24 | 0xFFFFFF) : (textAlpha << 24 | baseColor);
-            int textY = iy + (CTX_ITEM_H - mc.font.lineHeight) / 2 + 1;
-            graphics.drawString(mc.font, icons[i], mx0 + CTX_PAD + 2, textY, textColor, false);
-            graphics.drawString(mc.font, labels[i], mx0 + CTX_PAD + CTX_ICON_COL, textY, textColor, false);
-        }
-    }
-
-    private void cr$ctxFillClipped(GuiGraphics g, int x0, int y0, int x1, int y1, int color, int clipTop, int clipBot) {
-        y0 = Math.max(y0, clipTop);
-        y1 = Math.min(y1, clipBot);
-        if (y0 >= y1 || x0 >= x1) return;
-        g.fill(x0, y0, x1, y1, color);
+        CrMenuRenderer.render(graphics, mc.font, mouseX, mouseY, ctxMenuX, ctxMenuY, menuW,
+                ctxMenuOpenTime, labels, icons, colors, ctxMenuItemAnim);
     }
 
     private Entry confirmDeleteEntry = null;
@@ -910,6 +922,7 @@ public final class ScreenshotsPanel {
     private static final int CONFIRM_W = 200;
     private static final int CONFIRM_H = 76;
     private static final int CONFIRM_BTN_H = 18;
+    private static final int CONFIRM_PAD = 4;
 
     private boolean cr$handleConfirmClick(int screenW, int screenH, double mx, double my, int button) {
         if (button != 0) {
@@ -917,10 +930,10 @@ public final class ScreenshotsPanel {
         }
         int cx = (screenW - CONFIRM_W) / 2;
         int cy = (screenH - CONFIRM_H) / 2;
-        int btnW = (CONFIRM_W - CTX_PAD * 3) / 2;
-        int btnY = cy + CONFIRM_H - CONFIRM_BTN_H - CTX_PAD;
-        int yesX = cx + CTX_PAD;
-        int noX = cx + CTX_PAD * 2 + btnW;
+        int btnW = (CONFIRM_W - CONFIRM_PAD * 3) / 2;
+        int btnY = cy + CONFIRM_H - CONFIRM_BTN_H - CONFIRM_PAD;
+        int yesX = cx + CONFIRM_PAD;
+        int noX = cx + CONFIRM_PAD * 2 + btnW;
 
         if (my >= btnY && my < btnY + CONFIRM_BTN_H) {
             if (mx >= yesX && mx < yesX + btnW) {
@@ -995,43 +1008,41 @@ public final class ScreenshotsPanel {
 
         int cx = (screenW - CONFIRM_W) / 2;
         int cy = (screenH - CONFIRM_H) / 2;
-        graphics.fill(cx, cy, cx + CONFIRM_W, cy + CONFIRM_H, 0xF0181818);
-        graphics.fill(cx, cy, cx + CONFIRM_W, cy + 1, 0x55FFFFFF);
-        graphics.fill(cx, cy + CONFIRM_H - 1, cx + CONFIRM_W, cy + CONFIRM_H, 0x55FFFFFF);
-        graphics.fill(cx, cy + 1, cx + 1, cy + CONFIRM_H - 1, 0x55FFFFFF);
-        graphics.fill(cx + CONFIRM_W - 1, cy + 1, cx + CONFIRM_W, cy + CONFIRM_H - 1, 0x55FFFFFF);
+        CrUi.panel(graphics, cx, cy, CONFIRM_W, CONFIRM_H, 8, 1f);
 
         boolean isFolder = confirmDeleteEntry == null;
         String title = isFolder
                 ? ChatRemasteredConfig.tr("chat-remastered.remove_folder_confirm_title")
                 : ChatRemasteredConfig.tr("chat-remastered.delete_screenshot_confirm_title");
-        graphics.drawCenteredString(mc.font, title, cx + CONFIRM_W / 2, cy + CTX_PAD + 2, 0xFFFFFFFF);
+        graphics.drawCenteredString(mc.font, title, cx + CONFIRM_W / 2, cy + CONFIRM_PAD + 2, CrUi.TEXT);
 
         String text = isFolder
                 ? ChatRemasteredConfig.tr("chat-remastered.remove_folder_confirm_text")
                 : ChatRemasteredConfig.tr("chat-remastered.delete_screenshot_confirm_text");
-        int textY = cy + CTX_PAD + mc.font.lineHeight + 6;
-        List<FormattedCharSequence> lines = mc.font.split(Component.literal(text), CONFIRM_W - CTX_PAD * 2);
+        int textY = cy + CONFIRM_PAD + mc.font.lineHeight + 6;
+        List<FormattedCharSequence> lines = mc.font.split(Component.literal(text), CONFIRM_W - CONFIRM_PAD * 2);
         for (FormattedCharSequence line : lines) {
-            graphics.drawCenteredString(mc.font, line, cx + CONFIRM_W / 2, textY, 0xFFAAAAAA);
+            graphics.drawCenteredString(mc.font, line, cx + CONFIRM_W / 2, textY, CrUi.TEXT_DIM);
             textY += mc.font.lineHeight + 1;
         }
 
-        int btnW = (CONFIRM_W - CTX_PAD * 3) / 2;
-        int btnY = cy + CONFIRM_H - CONFIRM_BTN_H - CTX_PAD;
-        int yesX = cx + CTX_PAD;
-        int noX = cx + CTX_PAD * 2 + btnW;
+        int btnW = (CONFIRM_W - CONFIRM_PAD * 3) / 2;
+        int btnY = cy + CONFIRM_H - CONFIRM_BTN_H - CONFIRM_PAD;
+        int yesX = cx + CONFIRM_PAD;
+        int noX = cx + CONFIRM_PAD * 2 + btnW;
 
         boolean hoverYes = mouseX >= yesX && mouseX < yesX + btnW && mouseY >= btnY && mouseY < btnY + CONFIRM_BTN_H;
         boolean hoverNo = mouseX >= noX && mouseX < noX + btnW && mouseY >= btnY && mouseY < btnY + CONFIRM_BTN_H;
 
-        graphics.fill(yesX, btnY, yesX + btnW, btnY + CONFIRM_BTN_H, hoverYes ? 0xFFAA3333 : 0xFF7A2323);
-        graphics.fill(noX, btnY, noX + btnW, btnY + CONFIRM_BTN_H, hoverNo ? 0xFF444444 : 0xFF2E2E2E);
+        CrUi.roundedRect(graphics, yesX, btnY, btnW, CONFIRM_BTN_H, 4,
+                hoverYes ? 0xFFC94A4A : 0xFF9A3434);
+        CrUi.roundedRect(graphics, noX, btnY, btnW, CONFIRM_BTN_H, 4,
+                hoverNo ? 0xFF3B4048 : 0xFF272B31);
 
         String yesLabel = ChatRemasteredConfig.tr("chat-remastered.delete_screenshot_confirm_yes");
         String noLabel = ChatRemasteredConfig.tr("chat-remastered.delete_screenshot_confirm_no");
         graphics.drawCenteredString(mc.font, yesLabel, yesX + btnW / 2, btnY + (CONFIRM_BTN_H - mc.font.lineHeight) / 2, 0xFFFFFFFF);
-        graphics.drawCenteredString(mc.font, noLabel, noX + btnW / 2, btnY + (CONFIRM_BTN_H - mc.font.lineHeight) / 2, 0xFFFFFFFF);
+        graphics.drawCenteredString(mc.font, noLabel, noX + btnW / 2, btnY + (CONFIRM_BTN_H - mc.font.lineHeight) / 2, CrUi.TEXT);
     }
 
     private void cr$pollDrag(int screenW, int screenH, int mouseX, int mouseY) {
@@ -1063,9 +1074,9 @@ public final class ScreenshotsPanel {
             int pw = PANEL_W;
             int listTop = HEADER_H + PADDING;
             int listBottom = screenH - PADDING - FOLDER_BAR_H - GAP;
-            int tileH = tileHeight(pw);
-            int rows = (entries.size() + 1) / 2;
-            int contentH = rows * tileH + Math.max(0, rows - 1) * GAP;
+            java.util.List<Entry> list = entries;
+            int[] rowHs = cr$rowHeights(list);
+            int contentH = cr$contentHeight(rowHs);
             int viewH = listBottom - listTop;
             int maxScroll = Math.max(0, contentH - viewH);
             if (maxScroll > 0 && viewH > 0) {

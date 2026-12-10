@@ -70,7 +70,18 @@ public final class PendingImageState {
                                          byte[] previewBytes, byte[] rawBytes) {
             byte[] newRaw = (rawBytes != null && rawBytes.length > 0) ? rawBytes : this.rawBytes;
             boolean newRawReady = this.rawReady || (rawBytes != null && rawBytes.length > 0);
-            return new PendingImage(this.uid, this.file, textureId, this.width, this.height,
+            int newW = this.width;
+            int newH = this.height;
+            if (textureWidth > 0 && textureHeight > 0 && this.sizeKnown) {
+                int maxPW = Math.max(16, dev.errnick.chatremastered.ChatRemasteredConfig.getInputPreviewMaxW());
+                int maxPH = Math.max(16, dev.errnick.chatremastered.ChatRemasteredConfig.getInputPreviewMaxH());
+                float sc = Math.min((float) maxPW / textureWidth, (float) maxPH / textureHeight);
+                if (sc > 0f) {
+                    newW = Math.max(1, Math.round(textureWidth * sc));
+                    newH = Math.max(1, Math.round(textureHeight * sc));
+                }
+            }
+            return new PendingImage(this.uid, this.file, textureId, newW, newH,
                     textureWidth, textureHeight, previewBytes, newRaw,
                     newRawReady, this.origWidth, this.origHeight, this.sizeKnown, this.progress);
         }
