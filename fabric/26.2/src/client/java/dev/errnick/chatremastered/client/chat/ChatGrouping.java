@@ -93,9 +93,11 @@ public final class ChatGrouping {
         headAddedTime = Integer.MIN_VALUE;
     }
 
+
     private static boolean cr$chatOpen() {
         return dev.errnick.chatremastered.client.ClientCompat.screen(Minecraft.getInstance()) instanceof ChatScreen;
     }
+
 
     private static void cr$bumpGroup(int count) {
         List<GuiMessage.Line> trimmed = trimmedLines();
