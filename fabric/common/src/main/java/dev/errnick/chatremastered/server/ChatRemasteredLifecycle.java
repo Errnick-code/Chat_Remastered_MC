@@ -122,29 +122,30 @@ public final class ChatRemasteredLifecycle {
             ServerPlayer player = handler.getPlayer();
 
             Thread thread = new Thread(() -> {
-                try {
-                    Thread.sleep(250L);
-                } catch (InterruptedException e) {
-                    return;
-                }
-                server.execute(() ->
-                        ServerPlayNetworking.send(player, new ServerHelloPacket(ModProtocol.MOD_PROTOCOL_VERSION)));
-
-                try {
-                    Thread.sleep(1750L);
-                } catch (InterruptedException e) {
-                    return;
-                }
-                server.execute(() ->
-                        ServerPlayNetworking.send(player, new ServerHelloPacket(ModProtocol.MOD_PROTOCOL_VERSION)));
-
-                try {
-                    Thread.sleep(8_000L);
-                } catch (InterruptedException e) {
-                    return;
+                for (int attempt = 0; attempt < 24; attempt++) {
+                    try {
+                        Thread.sleep(500L);
+                    } catch (InterruptedException e) {
+                        return;
+                    }
+                    if (ChatRemasteredState.hasModInstalled(player.getUUID())) {
+                        return;
+                    }
+                    server.execute(() -> {
+                        ServerPlayer online = server.getPlayerList().getPlayer(player.getUUID());
+                        if (online != null && !ChatRemasteredState.hasModInstalled(online.getUUID())
+                                && ServerPlayNetworking.canSend(online, ServerHelloPacket.TYPE)) {
+                            ServerPlayNetworking.send(online, new ServerHelloPacket(ModProtocol.MOD_PROTOCOL_VERSION));
+                        }
+                    });
                 }
                 if (!ChatRemasteredState.hasModInstalled(player.getUUID())) {
-                    server.execute(() -> sendDownloadHint(player));
+                    server.execute(() -> {
+                        ServerPlayer online = server.getPlayerList().getPlayer(player.getUUID());
+                        if (online != null) {
+                            sendDownloadHint(online);
+                        }
+                    });
                 }
             });
             thread.setDaemon(true);

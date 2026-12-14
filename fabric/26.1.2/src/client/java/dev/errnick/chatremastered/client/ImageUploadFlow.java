@@ -31,12 +31,23 @@ public final class ImageUploadFlow {
     private ImageUploadFlow() {
     }
 
+    private static long lastStateMsgMs = 0L;
+
+    private static void stateMsg(Minecraft mc, String color, String key) {
+        long now = System.currentTimeMillis();
+        if (now - lastStateMsgMs < 2000L) {
+            return;
+        }
+        lastStateMsgMs = now;
+        mc.gui.getChat().addClientSystemMessage(Component.literal(color + "[Chat Remastered] " + ChatRemasteredConfig.tr(key)));
+    }
+
     public static boolean canSendPhoto(Minecraft mc) {
         if (ChatRemasteredConfig.getServerHasModVersion() == null) {
-            if (mc.isLocalServer()) {
-                mc.gui.getChat().addClientSystemMessage(Component.literal("§e[Chat Remastered] " + ChatRemasteredConfig.tr("chat-remastered.handshake_wait")));
+            if (ChatRemasteredConfig.isHandshakeFailed()) {
+                stateMsg(mc, "§c", "chat-remastered.handshake_failed_photo");
             } else {
-                mc.gui.getChat().addClientSystemMessage(Component.literal("§c[Chat Remastered] " + ChatRemasteredConfig.tr("chat-remastered.no_server_mod")));
+                stateMsg(mc, "§e", "chat-remastered.handshake_wait");
             }
             return false;
         }
@@ -63,7 +74,11 @@ public final class ImageUploadFlow {
             return false;
         }
         if (ChatRemasteredConfig.getUploadToken().isEmpty()) {
-            mc.gui.getChat().addClientSystemMessage(Component.literal("§e[Chat Remastered] " + ChatRemasteredConfig.tr("chat-remastered.handshake_wait")));
+            if (ChatRemasteredConfig.isHandshakeFailed()) {
+                stateMsg(mc, "§c", "chat-remastered.handshake_failed_photo");
+            } else {
+                stateMsg(mc, "§e", "chat-remastered.handshake_wait");
+            }
             return false;
         }
         if (!ChatRemasteredConfig.getServerReachable()) {

@@ -41,11 +41,16 @@ public final class NetworkPacketHandlers {
         registerChatPackets();
     }
 
-    private static final int HANDSHAKE_RETRY_MAX_ATTEMPTS = 8;
+    private static final int HANDSHAKE_NO_CHANNEL_ATTEMPTS = 6;
+    private static final int HANDSHAKE_RETRY_MAX_ATTEMPTS = 20;
     private static final long HANDSHAKE_RETRY_DELAY_MS = 1000L;
+
+    private static boolean handshakeVersionWarned = false;
 
     private static void registerConnectionEvents() {
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+            ChatRemasteredConfig.resetSession();
+            handshakeVersionWarned = false;
             Minecraft mc = Minecraft.getInstance();
             String host;
             if (mc.isLocalServer()) {
@@ -67,61 +72,109 @@ public final class NetworkPacketHandlers {
             ChatRemasteredConfig.setServerHost(host);
             System.out.println("[Chat Remastered] Server host resolved: " + ChatRemasteredConfig.getServerHost());
 
+            int generation = ChatRemasteredConfig.getSessionGeneration();
             Thread hello = new Thread(() -> {
                 try {
                     Thread.sleep(400L);
                 } catch (InterruptedException e) {
                     return;
                 }
-                mc.execute(() -> {
-                    if (mc.getConnection() != null && !ChatRemasteredConfig.isHandshakeComplete()
-                            && !ChatRemasteredConfig.isHandshakeIncompatible()) {
-                        ClientPlayNetworking.send(new ClientHelloPacket(ModProtocol.MOD_PROTOCOL_VERSION));
-                    }
-                });
+                mc.execute(() -> sendHello(generation));
             });
             hello.setDaemon(true);
             hello.start();
 
-            startHandshakeWatchdog();
+            startHandshakeWatchdog(generation);
         });
 
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             client.execute(() -> {
+                ChatRemasteredConfig.resetSession();
                 ImageCache.clear();
                 ChatRemasteredStore.clear();
-                ChatRemasteredConfig.resetSession();
             });
         });
     }
 
-    private static void startHandshakeWatchdog() {
+    private static void sendHello(int generation) {
+        sendHello(generation, false);
+    }
+
+    private static void sendHello(int generation, boolean force) {
+        if (generation != ChatRemasteredConfig.getSessionGeneration()
+                || (!force && ChatRemasteredConfig.isHandshakeComplete())
+                || ChatRemasteredConfig.isHandshakeIncompatible()
+                || ChatRemasteredConfig.isHandshakeFailed()) {
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.getConnection() == null) {
+            return;
+        }
+        if (!ClientPlayNetworking.canSend(ClientHelloPacket.TYPE)) {
+            return;
+        }
+        try {
+            ClientPlayNetworking.send(new ClientHelloPacket(ModProtocol.MOD_PROTOCOL_VERSION));
+        } catch (Exception e) {
+            System.out.println("[Chat Remastered] ClientHello send failed: " + e.getMessage());
+        }
+    }
+
+    private static void failHandshake(int generation, String messageKey) {
+        if (generation != ChatRemasteredConfig.getSessionGeneration()
+                || ChatRemasteredConfig.isHandshakeComplete()
+                || ChatRemasteredConfig.isHandshakeIncompatible()) {
+            return;
+        }
+        ChatRemasteredConfig.setHandshakeFailed(true);
+        System.out.println("[Chat Remastered] Handshake failed: " + messageKey);
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (generation != ChatRemasteredConfig.getSessionGeneration() || mc.getConnection() == null) {
+                return;
+            }
+            ClientCompat.chat(mc).addClientSystemMessage(Component.literal(
+                    "§8[Chat Remastered] §c✘ " + ChatRemasteredConfig.tr(messageKey)));
+        });
+    }
+
+    private static void startHandshakeWatchdog(int generation) {
         Thread thread = new Thread(() -> {
+            boolean everCouldSend = false;
             for (int attempt = 1; attempt <= HANDSHAKE_RETRY_MAX_ATTEMPTS; attempt++) {
                 try {
                     Thread.sleep(HANDSHAKE_RETRY_DELAY_MS);
                 } catch (InterruptedException e) {
                     return;
                 }
-                if (ChatRemasteredConfig.isHandshakeComplete() || ChatRemasteredConfig.isHandshakeIncompatible()) {
+                if (generation != ChatRemasteredConfig.getSessionGeneration()
+                        || ChatRemasteredConfig.isHandshakeComplete()
+                        || ChatRemasteredConfig.isHandshakeIncompatible()
+                        || ChatRemasteredConfig.isHandshakeFailed()) {
                     return;
                 }
                 Minecraft mc = Minecraft.getInstance();
                 if (mc.getConnection() == null) {
                     return;
                 }
+                if (ClientPlayNetworking.canSend(ClientHelloPacket.TYPE)) {
+                    everCouldSend = true;
+                }
+                if (attempt == HANDSHAKE_NO_CHANNEL_ATTEMPTS && !everCouldSend) {
+                    failHandshake(generation, "chat-remastered.handshake_failed_no_mod");
+                    return;
+                }
                 System.out.println("[Chat Remastered] Handshake not completed yet — retrying ClientHello ("
                         + attempt + "/" + HANDSHAKE_RETRY_MAX_ATTEMPTS + ")");
-                mc.execute(() -> {
-                    if (mc.getConnection() != null && !ChatRemasteredConfig.isHandshakeComplete()
-                            && !ChatRemasteredConfig.isHandshakeIncompatible()) {
-                        ClientPlayNetworking.send(new ClientHelloPacket(ModProtocol.MOD_PROTOCOL_VERSION));
-                    }
-                });
+                mc.execute(() -> sendHello(generation));
             }
-            if (!ChatRemasteredConfig.isHandshakeComplete() && !ChatRemasteredConfig.isHandshakeIncompatible()) {
-                System.out.println("[Chat Remastered] Handshake still not completed after "
-                        + HANDSHAKE_RETRY_MAX_ATTEMPTS + " retries — giving up for this session.");
+            if (generation == ChatRemasteredConfig.getSessionGeneration()
+                    && !ChatRemasteredConfig.isHandshakeComplete()
+                    && !ChatRemasteredConfig.isHandshakeIncompatible()) {
+                failHandshake(generation, everCouldSend
+                        ? "chat-remastered.handshake_failed_no_answer"
+                        : "chat-remastered.handshake_failed_no_mod");
             }
         });
         thread.setDaemon(true);
@@ -133,11 +186,10 @@ public final class NetworkPacketHandlers {
                 context.client().execute(() -> {
                     String serverVersion = payload.serverProtocolVersion();
                     ChatRemasteredConfig.setServerHasModVersion(serverVersion);
-                    if (ChatRemasteredConfig.isHandshakeComplete()) {
-                        return;
-                    }
-                    ClientPlayNetworking.send(new ClientHelloPacket(ModProtocol.MOD_PROTOCOL_VERSION));
-                    if (!serverVersion.equals(ModProtocol.MOD_PROTOCOL_VERSION)) {
+                    ChatRemasteredConfig.setHandshakeFailed(false);
+                    sendHello(ChatRemasteredConfig.getSessionGeneration(), true);
+                    if (!handshakeVersionWarned && !serverVersion.equals(ModProtocol.MOD_PROTOCOL_VERSION)) {
+                        handshakeVersionWarned = true;
                         ChatComponent chat = ClientCompat.chat(Minecraft.getInstance());
 
                         boolean serverNewer = NickFormatting.compareModVersions(serverVersion, ModProtocol.MOD_PROTOCOL_VERSION) > 0;
@@ -158,6 +210,7 @@ public final class NetworkPacketHandlers {
                 context.client().execute(() -> {
                     boolean announceConnect = !ChatRemasteredConfig.isHandshakeComplete();
                     ChatRemasteredConfig.setHandshakeComplete(true);
+                    ChatRemasteredConfig.setHandshakeFailed(false);
                     String res = payload.resolution();
                     if (res.equals("360") || res.equals("480") || res.equals("720") || res.equals("HD") || res.equals("2K")) {
                         ChatRemasteredConfig.setResolution(res);
@@ -175,7 +228,10 @@ public final class NetworkPacketHandlers {
 
                     ChatRemasteredConfig.setGifMaxDimServer(payload.gifMaxDim());
                     ChatRemasteredConfig.setMaxPhotosPerMessage(payload.maxPhotosPerMessage());
-                    Thread thread = new Thread(() -> pingTcpServer(context.client(), announceConnect));
+                    if (!announceConnect) {
+                        return;
+                    }
+                    Thread thread = new Thread(() -> pingTcpServer(context.client(), true));
                     thread.setDaemon(true);
                     thread.start();
                 }));

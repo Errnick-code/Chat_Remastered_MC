@@ -1,5 +1,6 @@
 package dev.errnick.chatremastered.server.network;
 
+import dev.errnick.chatremastered.network.ModProtocol;
 import dev.errnick.chatremastered.network.packet.ImageChatPacket;
 import dev.errnick.chatremastered.network.packet.ImageErrorPacket;
 import dev.errnick.chatremastered.network.packet.ImageUploadedPacket;
@@ -25,6 +26,8 @@ public final class ImageUploadHandler {
             if (!ChatRemasteredState.hasModInstalled(senderPlayer.getUUID())) {
                 System.out.println("[Chat Remastered] " + senderPlayer.getName().getString()
                         + " sent ImageUploadedPacket without handshake — ignoring");
+                ServerPlayNetworking.send(senderPlayer,
+                        new dev.errnick.chatremastered.network.packet.ServerHelloPacket(ModProtocol.MOD_PROTOCOL_VERSION));
                 return;
             }
 

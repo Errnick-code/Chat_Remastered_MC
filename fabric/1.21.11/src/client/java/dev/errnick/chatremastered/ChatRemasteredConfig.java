@@ -22,6 +22,8 @@ public final class ChatRemasteredConfig {
     private static volatile String serverHasModVersion = null;
     private static volatile boolean handshakeComplete = false;
     private static volatile boolean handshakeIncompatible = false;
+    private static volatile boolean handshakeFailed = false;
+    private static volatile int sessionGeneration = 0;
     private static volatile boolean serverReachable = false;
 
     private static volatile boolean banned = false;
@@ -137,6 +139,23 @@ public final class ChatRemasteredConfig {
 
     public static void setHandshakeIncompatible(boolean value) {
         handshakeIncompatible = value;
+    }
+
+    public static boolean isHandshakeFailed() {
+        return handshakeFailed;
+    }
+
+    public static void setHandshakeFailed(boolean value) {
+        handshakeFailed = value;
+    }
+
+    public static int getSessionGeneration() {
+        return sessionGeneration;
+    }
+
+    public static int bumpSessionGeneration() {
+        sessionGeneration++;
+        return sessionGeneration;
     }
 
     public static boolean getServerReachable() {
@@ -723,6 +742,8 @@ public final class ChatRemasteredConfig {
         serverHasModVersion = null;
         handshakeComplete = false;
         handshakeIncompatible = false;
+        handshakeFailed = false;
+        sessionGeneration++;
         serverReachable = false;
         banned = false;
         muted = false;

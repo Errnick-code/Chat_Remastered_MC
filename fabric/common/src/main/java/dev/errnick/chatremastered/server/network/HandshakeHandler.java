@@ -39,12 +39,14 @@ public final class HandshakeHandler {
                         + ", server v" + ModProtocol.MOD_PROTOCOL_VERSION);
             }
 
-            ChatRemasteredState.modPlayers.add(player.getUUID());
-            String uploadToken = UUID.randomUUID().toString();
-            ChatRemasteredState.playerTokens.put(player.getUUID(), uploadToken);
-
-            if (!ChatRemasteredState.isPhotoBanned(player.getUUID())) {
-                ImageTcpServer.addToken(uploadToken);
+            boolean firstHello = ChatRemasteredState.modPlayers.add(player.getUUID());
+            String uploadToken = ChatRemasteredState.playerTokens.get(player.getUUID());
+            if (uploadToken == null) {
+                uploadToken = UUID.randomUUID().toString();
+                ChatRemasteredState.playerTokens.put(player.getUUID(), uploadToken);
+                if (!ChatRemasteredState.isPhotoBanned(player.getUUID())) {
+                    ImageTcpServer.addToken(uploadToken);
+                }
             }
 
             ServerConfig config = ServerConfigLoader.loadOrCreate(server.getServerDirectory());
@@ -63,8 +65,10 @@ public final class HandshakeHandler {
             } else if (ModerationActions.isEffectivelyMuted(player.getUUID())) {
                 ServerPlayNetworking.send(player, new PhotoDeniedPacket("muted"));
             }
-            System.out.println("[Chat Remastered] Handshake complete with " + player.getName().getString()
-                    + " (protocol v" + clientVersion + ")");
+            if (firstHello) {
+                System.out.println("[Chat Remastered] Handshake complete with " + player.getName().getString()
+                        + " (protocol v" + clientVersion + ")");
+            }
         });
     }
 
