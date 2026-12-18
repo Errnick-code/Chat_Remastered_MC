@@ -497,17 +497,17 @@ int btnW = CAM_BTN_W;
         if (event.isPaste()) {
             cir.setReturnValue(true);
             Minecraft mc = Minecraft.getInstance();
-            String fastText = mc.keyboardHandler.getClipboard();
-            if (fastText != null && !fastText.isEmpty()) {
-                if (input != null) input.insertText(fastText);
-                return;
-            }
             Thread t = new Thread(() -> {
                 boolean hasImage = chatremastered$clipboardHasImage();
                 mc.execute(() -> {
                     if (hasImage) {
                         if (!ChatRemasteredClient.canSendPhoto(mc)) return;
                         ChatRemasteredClient.pasteImageFromClipboard();
+                        return;
+                    }
+                    String fastText = mc.keyboardHandler.getClipboard();
+                    if (fastText != null && !fastText.isEmpty() && input != null) {
+                        input.insertText(fastText);
                     }
                 });
             });

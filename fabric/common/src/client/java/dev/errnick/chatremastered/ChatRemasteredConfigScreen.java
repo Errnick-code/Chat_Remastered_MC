@@ -134,7 +134,7 @@ public final class ChatRemasteredConfigScreen {
                 .startIntSlider(Component.translatable("chat-remastered.preview_scale_slider_label"),
                         Math.round(ChatRemasteredConfig.getPreviewScale() * 100), 50, 200)
                 .setDefaultValue(100)
-                .setTextGetter(v -> Component.translatable("chat-remastered.preview_scale_slider", v + "%"))
+                .setTextGetter(v -> Component.translatable("chat-remastered.preview_scale_slider", (Math.round(v / 5.0) * 5) + "%"))
                 .setTooltip(Component.translatable("chat-remastered.preview_scale_slider_tooltip"))
                 .setSaveConsumer(v -> ChatRemasteredConfig.setPreviewScale(v / 100.0f))
                 .build());
@@ -143,7 +143,7 @@ public final class ChatRemasteredConfigScreen {
                 .startIntSlider(Component.translatable("chat-remastered.input_scale_slider_label"),
                         Math.round(ChatRemasteredConfig.getInputPreviewScale() * 100), 50, 200)
                 .setDefaultValue(100)
-                .setTextGetter(v -> Component.translatable("chat-remastered.input_scale_slider", v + "%"))
+                .setTextGetter(v -> Component.translatable("chat-remastered.input_scale_slider", (Math.round(v / 5.0) * 5) + "%"))
                 .setTooltip(Component.translatable("chat-remastered.input_scale_slider_tooltip"))
                 .setSaveConsumer(v -> ChatRemasteredConfig.setInputPreviewScale(v / 100.0f))
                 .build());

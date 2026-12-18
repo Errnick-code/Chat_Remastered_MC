@@ -47,8 +47,15 @@ public final class NetworkPacketHandlers {
 
     private static boolean handshakeVersionWarned = false;
 
+    private static volatile Object lastJoinHandler = null;
+    private static volatile long lastHelloSentMs = 0L;
+
     private static void registerConnectionEvents() {
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+            if (handler == lastJoinHandler) {
+                return;
+            }
+            lastJoinHandler = handler;
             ChatRemasteredConfig.resetSession();
             handshakeVersionWarned = false;
             Minecraft mc = Minecraft.getInstance();
@@ -88,6 +95,9 @@ public final class NetworkPacketHandlers {
         });
 
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            if (handler == lastJoinHandler) {
+                lastJoinHandler = null;
+            }
             client.execute(() -> {
                 ChatRemasteredConfig.resetSession();
                 ImageCache.clear();
@@ -116,6 +126,7 @@ public final class NetworkPacketHandlers {
         }
         try {
             ClientPlayNetworking.send(new ClientHelloPacket(ModProtocol.MOD_PROTOCOL_VERSION));
+            lastHelloSentMs = System.currentTimeMillis();
         } catch (Exception e) {
             System.out.println("[Chat Remastered] ClientHello send failed: " + e.getMessage());
         }
@@ -165,8 +176,6 @@ public final class NetworkPacketHandlers {
                     failHandshake(generation, "chat-remastered.handshake_failed_no_mod");
                     return;
                 }
-                System.out.println("[Chat Remastered] Handshake not completed yet — retrying ClientHello ("
-                        + attempt + "/" + HANDSHAKE_RETRY_MAX_ATTEMPTS + ")");
                 mc.execute(() -> sendHello(generation));
             }
             if (generation == ChatRemasteredConfig.getSessionGeneration()
@@ -187,7 +196,9 @@ public final class NetworkPacketHandlers {
                     String serverVersion = payload.serverProtocolVersion();
                     ChatRemasteredConfig.setServerHasModVersion(serverVersion);
                     ChatRemasteredConfig.setHandshakeFailed(false);
-                    sendHello(ChatRemasteredConfig.getSessionGeneration(), true);
+                    if (System.currentTimeMillis() - lastHelloSentMs > 3000L) {
+                        sendHello(ChatRemasteredConfig.getSessionGeneration(), true);
+                    }
                     if (!handshakeVersionWarned && !serverVersion.equals(ModProtocol.MOD_PROTOCOL_VERSION)) {
                         handshakeVersionWarned = true;
                         ChatComponent chat = Minecraft.getInstance().gui.getChat();
@@ -220,8 +231,10 @@ public final class NetworkPacketHandlers {
                         ChatRemasteredConfig.setServerHost(publicHost);
                     }
                     ChatRemasteredConfig.setImagePort(payload.imagePublicPort());
-                    System.out.println("[Chat Remastered] Image endpoint: "
-                            + ChatRemasteredConfig.getServerHost() + ":" + ChatRemasteredConfig.getImagePort());
+                    if (announceConnect) {
+                        System.out.println("[Chat Remastered] Image endpoint: "
+                                + ChatRemasteredConfig.getServerHost() + ":" + ChatRemasteredConfig.getImagePort());
+                    }
                     ChatRemasteredConfig.setUploadToken(payload.uploadToken());
                     ChatRemasteredConfig.setCooldownSeconds(Math.max(payload.photoCooldownSeconds(), 0));
                     ChatRemasteredConfig.setGifEnabled(payload.gifEnabled());

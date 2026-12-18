@@ -56,9 +56,11 @@ public final class HandshakeHandler {
                             config.photoCooldownSeconds(), config.gifEnabled(), config.gifMaxDim(),
                             config.maxPhotosPerMessage(), config.imageHost())
             );
-            System.out.println("[Chat Remastered] Image endpoint sent to " + player.getName().getString()
-                    + ": " + (config.imageHost().isBlank() ? "<auto>" : config.imageHost())
-                    + ":" + config.imagePublicPort() + " (local bind " + config.imagePort() + ")");
+            if (firstHello) {
+                System.out.println("[Chat Remastered] Image endpoint sent to " + player.getName().getString()
+                        + ": " + (config.imageHost().isBlank() ? "<auto>" : config.imageHost())
+                        + ":" + config.imagePublicPort() + " (local bind " + config.imagePort() + ")");
+            }
 
             if (ChatRemasteredState.isPhotoBanned(player.getUUID())) {
                 ServerPlayNetworking.send(player, new PhotoDeniedPacket("banned"));

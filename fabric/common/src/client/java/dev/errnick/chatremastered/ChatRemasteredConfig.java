@@ -211,7 +211,7 @@ public final class ChatRemasteredConfig {
     }
 
     public static void setPreviewScale(float value) {
-        previewScale = clamp(value, 0.5f, 2.0f);
+        previewScale = clamp(Math.round(value * 20.0f) / 20.0f, 0.5f, 2.0f);
         saveConfig();
     }
 
@@ -220,7 +220,7 @@ public final class ChatRemasteredConfig {
     }
 
     public static void setInputPreviewScale(float value) {
-        inputPreviewScale = clamp(value, 0.5f, 2.0f);
+        inputPreviewScale = clamp(Math.round(value * 20.0f) / 20.0f, 0.5f, 2.0f);
         saveConfig();
     }
 
@@ -640,8 +640,8 @@ public final class ChatRemasteredConfig {
             return;
         }
 
-        previewScale = json.has("previewScale") ? clamp(json.get("previewScale").getAsFloat(), 0.5f, 2.0f) : 1.0f;
-        inputPreviewScale = json.has("inputPreviewScale") ? clamp(json.get("inputPreviewScale").getAsFloat(), 0.5f, 2.0f) : 1.0f;
+        previewScale = json.has("previewScale") ? clamp(Math.round(json.get("previewScale").getAsFloat() * 20.0f) / 20.0f, 0.5f, 2.0f) : 1.0f;
+        inputPreviewScale = json.has("inputPreviewScale") ? clamp(Math.round(json.get("inputPreviewScale").getAsFloat() * 20.0f) / 20.0f, 0.5f, 2.0f) : 1.0f;
         fullscreenChat = json.has("fullscreenChat") && json.get("fullscreenChat").getAsBoolean();
         closedChatLines = json.has("closedChatLines") ? clamp(json.get("closedChatLines").getAsInt(), 8, 20) : 10;
         groupPhotosRowMode = json.has("groupPhotosRowMode") && json.get("groupPhotosRowMode").getAsBoolean();
