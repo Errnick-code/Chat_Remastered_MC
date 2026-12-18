@@ -158,6 +158,12 @@ public final class ChatRemasteredConfig {
         return sessionGeneration;
     }
 
+    public static void beginRehandshake() {
+        handshakeComplete = false;
+        handshakeFailed = false;
+        sessionGeneration++;
+    }
+
     public static boolean getServerReachable() {
         return serverReachable;
     }

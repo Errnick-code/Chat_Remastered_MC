@@ -48,11 +48,20 @@ public final class NetworkPacketHandlers {
     private static boolean handshakeVersionWarned = false;
 
     private static volatile Object lastJoinHandler = null;
-    private static volatile String lastResolvedHost = "";
     private static volatile long lastHelloSentMs = 0L;
 
     private static void registerConnectionEvents() {
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+            if (handler == lastJoinHandler) {
+                return;
+            }
+            lastJoinHandler = handler;
+            if (ChatRemasteredConfig.isHandshakeComplete()) {
+                ChatRemasteredConfig.beginRehandshake();
+            } else {
+                ChatRemasteredConfig.resetSession();
+            }
+            handshakeVersionWarned = false;
             Minecraft mc = Minecraft.getInstance();
             String host;
             if (mc.isLocalServer()) {
@@ -71,15 +80,7 @@ public final class NetworkPacketHandlers {
                     host = parsed.isBlank() ? "127.0.0.1" : parsed;
                 }
             }
-            boolean sameSession = handler == lastJoinHandler
-                    || (ChatRemasteredConfig.isHandshakeComplete() && host.equals(lastResolvedHost));
-            lastJoinHandler = handler;
-            lastResolvedHost = host;
-            if (!sameSession) {
-                ChatRemasteredConfig.resetSession();
-                handshakeVersionWarned = false;
-                ChatRemasteredConfig.setServerHost(host);
-            }
+            ChatRemasteredConfig.setServerHost(host);
             System.out.println("[Chat Remastered] Server host resolved: " + ChatRemasteredConfig.getServerHost());
 
             int generation = ChatRemasteredConfig.getSessionGeneration();
@@ -100,12 +101,14 @@ public final class NetworkPacketHandlers {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             if (handler == lastJoinHandler) {
                 lastJoinHandler = null;
-                lastResolvedHost = "";
             }
+            int generationAtDisconnect = ChatRemasteredConfig.getSessionGeneration();
             client.execute(() -> {
-                ChatRemasteredConfig.resetSession();
-                ImageCache.clear();
-                ChatRemasteredStore.clear();
+                if (generationAtDisconnect == ChatRemasteredConfig.getSessionGeneration()) {
+                    ChatRemasteredConfig.resetSession();
+                    ImageCache.clear();
+                    ChatRemasteredStore.clear();
+                }
             });
         });
     }

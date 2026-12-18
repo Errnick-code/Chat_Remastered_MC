@@ -51,6 +51,14 @@ public final class ImageUploadFlow {
             }
             return false;
         }
+        if (!ChatRemasteredConfig.isHandshakeComplete()) {
+            if (ChatRemasteredConfig.isHandshakeFailed()) {
+                stateMsg(mc, "§c", "chat-remastered.handshake_failed_photo");
+            } else {
+                stateMsg(mc, "§e", "chat-remastered.handshake_wait");
+            }
+            return false;
+        }
         if (ChatRemasteredConfig.getBanned()) {
             mc.gui.getChat().addClientSystemMessage(Component.literal("§c[Chat Remastered] " + ChatRemasteredConfig.tr("chat-remastered.banned")));
             return false;
