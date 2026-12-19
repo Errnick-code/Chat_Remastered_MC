@@ -106,7 +106,8 @@ public final class NetworkPacketHandlers {
             lastJoinHandler = null;
             int generationAtDisconnect = ChatRemasteredConfig.getSessionGeneration();
             client.execute(() -> {
-                if (generationAtDisconnect == ChatRemasteredConfig.getSessionGeneration()) {
+                boolean stillInWorld = client.player != null && client.getConnection() != null;
+                if (!stillInWorld && generationAtDisconnect == ChatRemasteredConfig.getSessionGeneration()) {
                     ChatRemasteredConfig.resetSession();
                     ImageCache.clear();
                     ChatRemasteredStore.clear();
@@ -130,13 +131,20 @@ public final class NetworkPacketHandlers {
         if (mc.getConnection() == null) {
             return;
         }
-        if (!ClientPlayNetworking.canSend(ClientHelloPacket.TYPE)) {
-            return;
+        boolean canSend = false;
+        try {
+            canSend = ClientPlayNetworking.canSend(ClientHelloPacket.TYPE);
+        } catch (Throwable ignored) {
         }
         try {
-            ClientPlayNetworking.send(new ClientHelloPacket(ModProtocol.MOD_PROTOCOL_VERSION));
+            if (canSend) {
+                ClientPlayNetworking.send(new ClientHelloPacket(ModProtocol.MOD_PROTOCOL_VERSION));
+            } else {
+                mc.getConnection().send(new net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket(
+                        new ClientHelloPacket(ModProtocol.MOD_PROTOCOL_VERSION)));
+            }
             lastHelloSentMs = System.currentTimeMillis();
-        } catch (Exception e) {
+        } catch (Throwable e) {
             System.out.println("[Chat Remastered] ClientHello send failed: " + e.getMessage());
         }
     }
@@ -195,7 +203,7 @@ public final class NetworkPacketHandlers {
                 if (ClientPlayNetworking.canSend(ClientHelloPacket.TYPE)) {
                     everCouldSend = true;
                 }
-                if (attempt == HANDSHAKE_NO_CHANNEL_ATTEMPTS && !everCouldSend) {
+                if (attempt == HANDSHAKE_NO_CHANNEL_ATTEMPTS && !everCouldSend && lastHelloSentMs == 0L) {
                     failHandshake(generation, "chat-remastered.handshake_failed_no_mod");
                     attempt = 0;
                     continue;
