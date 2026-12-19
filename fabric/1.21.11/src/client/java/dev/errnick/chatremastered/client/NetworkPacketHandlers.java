@@ -160,37 +160,44 @@ public final class NetworkPacketHandlers {
     private static void startHandshakeWatchdog(int generation) {
         Thread thread = new Thread(() -> {
             boolean everCouldSend = false;
-            for (int attempt = 1; attempt <= HANDSHAKE_RETRY_MAX_ATTEMPTS; attempt++) {
+            int attempt = 0;
+            while (generation == ChatRemasteredConfig.getSessionGeneration()) {
                 try {
                     Thread.sleep(HANDSHAKE_RETRY_DELAY_MS);
                 } catch (InterruptedException e) {
                     return;
                 }
-                if (generation != ChatRemasteredConfig.getSessionGeneration()
-                        || ChatRemasteredConfig.isHandshakeComplete()
-                        || ChatRemasteredConfig.isHandshakeIncompatible()
-                        || ChatRemasteredConfig.isHandshakeFailed()) {
+                if (generation != ChatRemasteredConfig.getSessionGeneration()) {
                     return;
                 }
                 Minecraft mc = Minecraft.getInstance();
                 if (mc.getConnection() == null) {
                     return;
                 }
+                if (ChatRemasteredConfig.isHandshakeComplete()
+                        || ChatRemasteredConfig.isHandshakeIncompatible()
+                        || ChatRemasteredConfig.isHandshakeFailed()) {
+                    attempt = 0;
+                    everCouldSend = false;
+                    continue;
+                }
+                attempt++;
                 if (ClientPlayNetworking.canSend(ClientHelloPacket.TYPE)) {
                     everCouldSend = true;
                 }
                 if (attempt == HANDSHAKE_NO_CHANNEL_ATTEMPTS && !everCouldSend) {
                     failHandshake(generation, "chat-remastered.handshake_failed_no_mod");
-                    return;
+                    attempt = 0;
+                    continue;
+                }
+                if (attempt > HANDSHAKE_RETRY_MAX_ATTEMPTS) {
+                    failHandshake(generation, everCouldSend
+                            ? "chat-remastered.handshake_failed_no_answer"
+                            : "chat-remastered.handshake_failed_no_mod");
+                    attempt = 0;
+                    continue;
                 }
                 mc.execute(() -> sendHello(generation));
-            }
-            if (generation == ChatRemasteredConfig.getSessionGeneration()
-                    && !ChatRemasteredConfig.isHandshakeComplete()
-                    && !ChatRemasteredConfig.isHandshakeIncompatible()) {
-                failHandshake(generation, everCouldSend
-                        ? "chat-remastered.handshake_failed_no_answer"
-                        : "chat-remastered.handshake_failed_no_mod");
             }
         });
         thread.setDaemon(true);
