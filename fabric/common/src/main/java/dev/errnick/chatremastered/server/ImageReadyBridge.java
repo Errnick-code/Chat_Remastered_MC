@@ -57,7 +57,7 @@ public final class ImageReadyBridge {
                     && bytes[0] == 'G' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == '8';
             String fileName = imageId + (isGif ? ".gif" : ".png");
             TgBridgeCompat.onImageSent(imageId, pending.sender(), pending.caption(), bytes, fileName,
-                    pending.replyToSender(), pending.groupId(), pending.groupCount());
+                    pending.replyToSender(), pending.replyToText(), pending.replyToImageId(), pending.groupId(), pending.groupCount());
         });
     }
 

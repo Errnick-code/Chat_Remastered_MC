@@ -58,15 +58,63 @@ public final class TgBridgeCompat {
         }
 
         String plainSender = TgBridgeState.stripLegacyFormatting(replyToSenderName);
-        String plainText = TgBridgeState.stripLegacyFormatting(replyToText);
-        plainText = plainText.replaceAll("[​‌‍﻿⁨⁩]", "").trim();
-        String loginName = resolveLoginNameByAnyName(plainSender);
-        Integer tgMessageId = resolveByImageId(replyToImageId);
-        if (tgMessageId != null) {
+        String plainText = TgBridgeState.stripLegacyFormatting(replyToText).replaceAll("[​‌‍﻿⁨⁩]", "").trim();
+        Integer tgMessageId = resolveReplyTarget(replyToSenderName, replyToText, replyToImageId);
+        if (tgMessageId != null && replyToImageId != null && !replyToImageId.isEmpty()) {
             System.out.println("[Chat Remastered] tgbridge: reply target resolved by imageId="
                     + replyToImageId + " -> tgMessageId=" + tgMessageId);
         }
-        if (tgMessageId == null && loginName != null) {
+        if (tgMessageId == null) {
+            System.out.println("[Chat Remastered] tgbridge: target not found for '"
+                    + plainSender + "' / '" + plainText + "' - sending without reply");
+        }
+
+        try {
+            String chatName = STATE.getDefaultChatName();
+            Integer idBefore;
+            try {
+                idBefore = STATE.readLastMessageId(chatName);
+            } catch (Exception e) {
+                idBefore = null;
+            }
+
+            STATE.sendTelegramReply(senderName, text, tgMessageId);
+
+            captureSentMessageId(idBefore, newTgMessageId -> {
+                STATE.lastTgMessageId.put(senderName, newTgMessageId);
+                STATE.tgMessageIdToPlayerSender.put(newTgMessageId, senderName);
+            });
+        } catch (Exception e) {
+            System.out.println("[Chat Remastered] Error sending reply to Telegram: " + e.getMessage());
+        }
+    }
+
+    private static Integer resolveByImageId(String replyToImageId) {
+        if (replyToImageId == null || replyToImageId.isEmpty()) {
+            return null;
+        }
+        if (replyToImageId.startsWith("tg_")) {
+            try {
+                return Integer.parseInt(replyToImageId.substring(3));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return STATE.imageIdToTgMessageId.get(replyToImageId);
+    }
+
+    private static Integer resolveReplyTarget(String replyToSenderName, String replyToText, String replyToImageId) {
+        Integer byImage = resolveByImageId(replyToImageId);
+        if (byImage != null) {
+            return byImage;
+        }
+        if (replyToImageId != null && !replyToImageId.isEmpty()) {
+            return null;
+        }
+        String plainSender = TgBridgeState.stripLegacyFormatting(replyToSenderName);
+        String plainText = TgBridgeState.stripLegacyFormatting(replyToText).replaceAll("[​‌‍﻿⁨⁩]", "").trim();
+        String loginName = resolveLoginNameByAnyName(plainSender);
+        Integer tgMessageId = null;
+        if (loginName != null) {
             tgMessageId = STATE.findMirrorReplyId(loginName, plainText);
         }
         if (tgMessageId == null) {
@@ -87,66 +135,37 @@ public final class TgBridgeCompat {
         if (tgMessageId == null) {
             tgMessageId = STATE.findUniqueReplyIdByText(plainText);
         }
-        if (tgMessageId == null) {
-            System.out.println("[Chat Remastered] tgbridge: target not found for '"
-                    + plainSender + "' / '" + plainText + "' - sending without reply");
-        }
-
-        try {
-            String chatName = STATE.getDefaultChatName();
-            Integer idBefore;
-            try {
-                idBefore = STATE.readLastMessageId(chatName);
-            } catch (Exception e) {
-                idBefore = null;
-            }
-
-            STATE.sendTelegramReply(senderName, text, tgMessageId);
-
-            final Integer idBeforeFinal = idBefore;
-            Thread thread = new Thread(() -> {
-                Integer newTgMessageId = null;
-                int attempts = 0;
-                while (attempts < 20) {
-                    try {
-                        Thread.sleep(250L);
-                    } catch (InterruptedException e) {
-                        return;
-                    }
-                    attempts++;
-                    try {
-                        Integer current = STATE.readLastMessageId(chatName);
-                        if (current != null && !current.equals(idBeforeFinal)) {
-                            newTgMessageId = current;
-                            break;
-                        }
-                    } catch (Exception e) {
-                        break;
-                    }
-                }
-                if (newTgMessageId != null) {
-                    STATE.lastTgMessageId.put(senderName, newTgMessageId);
-                    STATE.tgMessageIdToPlayerSender.put(newTgMessageId, senderName);
-                }
-            });
-            thread.setDaemon(true);
-            thread.start();
-        } catch (Exception e) {
-            System.out.println("[Chat Remastered] Error sending reply to Telegram: " + e.getMessage());
-        }
+        return tgMessageId;
     }
 
-    private static Integer resolveByImageId(String replyToImageId) {
-        if (replyToImageId == null || replyToImageId.isEmpty()) {
-            return null;
-        }
-        if (replyToImageId.startsWith("tg_")) {
-            try {
-                return Integer.parseInt(replyToImageId.substring(3));
-            } catch (NumberFormatException ignored) {
+    private static void captureSentMessageId(Integer idBefore, java.util.function.Consumer<Integer> onCaptured) {
+        String chatName = STATE.getDefaultChatName();
+        Thread thread = new Thread(() -> {
+            Integer newTgMessageId = null;
+            int attempts = 0;
+            while (attempts < 20) {
+                try {
+                    Thread.sleep(250L);
+                } catch (InterruptedException e) {
+                    return;
+                }
+                attempts++;
+                try {
+                    Integer current = STATE.readLastMessageId(chatName);
+                    if (current != null && !current.equals(idBefore)) {
+                        newTgMessageId = current;
+                        break;
+                    }
+                } catch (Exception e) {
+                    break;
+                }
             }
-        }
-        return STATE.imageIdToTgMessageId.get(replyToImageId);
+            if (newTgMessageId != null) {
+                onCaptured.accept(newTgMessageId);
+            }
+        });
+        thread.setDaemon(true);
+        thread.start();
     }
 
     private static String resolveLoginNameByAnyName(String name) {
@@ -180,7 +199,8 @@ public final class TgBridgeCompat {
     }
 
     public static void onImageSent(String imageId, String senderName, String caption, byte[] fileBytes,
-                                    String fileName, String replyToSenderName, String groupId, int groupCount) {
+                                    String fileName, String replyToSenderName, String replyToText, String replyToImageId,
+                                    String groupId, int groupCount) {
 
         if (ImageTcpServer.hasExternalImageListeners()) {
             return;
@@ -199,18 +219,22 @@ public final class TgBridgeCompat {
                     : photoLabel;
             Integer tgMessageId = null;
             if (!replyToSenderName.isEmpty()) {
-                tgMessageId = STATE.lastTgMessageId.get(replyToSenderName);
-                if (tgMessageId == null) {
-                    String loginName = resolveLoginNameByAnyName(replyToSenderName);
-                    if (loginName != null) {
-                        tgMessageId = STATE.lastTgMessageId.get(loginName);
-                    }
-                }
-                if (tgMessageId == null) {
-                    tgMessageId = STATE.lastTgMessageId.get(TgBridgeState.tgIncomingKey(replyToSenderName));
-                }
+                tgMessageId = resolveReplyTarget(replyToSenderName, replyToText, replyToImageId);
+            }
+            String chatName = STATE.getDefaultChatName();
+            Integer idBefore;
+            try {
+                idBefore = STATE.readLastMessageId(chatName);
+            } catch (Exception e) {
+                idBefore = null;
             }
             STATE.sendTelegramReply(senderName, stubText, tgMessageId);
+            final Integer idBeforeFinal = idBefore;
+            captureSentMessageId(idBeforeFinal, newTgMessageId -> {
+                STATE.putImageIdToTgMessageId(imageId, newTgMessageId);
+                STATE.lastTgMessageId.put(senderName, newTgMessageId);
+                STATE.tgMessageIdToPlayerSender.put(newTgMessageId, senderName);
+            });
         } catch (Exception e) {
             System.out.println("[Chat Remastered] tgbridge: error sending photo stub to Telegram: " + e);
         } finally {

@@ -76,7 +76,7 @@ public final class ImageUploadHandler {
 
             ChatRemasteredState.PendingBroadcast pendingBroadcast = new ChatRemasteredState.PendingBroadcast(
                     sender, caption, senderUuid, width, height, payload.replyToSender(),
-                    payload.replyToImageId(), payload.groupId(), payload.groupIndex(), groupCount);
+                    payload.replyToImageId(), payload.replyToText(), payload.groupId(), payload.groupIndex(), groupCount);
             ChatRemasteredState.pendingBroadcasts.put(imageId, pendingBroadcast);
             ChatRemasteredState.externalPendingBroadcasts.put(imageId, pendingBroadcast);
             ChatRemasteredState.imageOwners.put(imageId, senderUuid);

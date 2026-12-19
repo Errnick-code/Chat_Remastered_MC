@@ -77,12 +77,13 @@ public final class ChatRemasteredState {
             int height,
             String replyToSender,
             String replyToImageId,
+            String replyToText,
             String groupId,
             int groupIndex,
             int groupCount
     ) {
         public PendingBroadcast(String sender, String caption, UUID senderUuid, int width, int height) {
-            this(sender, caption, senderUuid, width, height, "", "", "", 0, 1);
+            this(sender, caption, senderUuid, width, height, "", "", "", "", 0, 1);
         }
     }
 }
