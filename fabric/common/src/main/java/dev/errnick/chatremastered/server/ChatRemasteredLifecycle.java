@@ -7,6 +7,7 @@ import dev.errnick.chatremastered.network.packet.ServerHelloPacket;
 import dev.errnick.chatremastered.server.config.ServerConfig;
 import dev.errnick.chatremastered.server.config.ServerConfigLoader;
 import dev.errnick.chatremastered.server.moderation.BanHammerCompat;
+import dev.errnick.chatremastered.server.network.HandshakeHandler;
 import dev.errnick.chatremastered.tcp.ImageTcpServer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -121,23 +122,13 @@ public final class ChatRemasteredLifecycle {
             server.execute(() -> dev.errnick.chatremastered.server.groups.GroupNetwork.sendState(handler.getPlayer()));
             ServerPlayer player = handler.getPlayer();
 
-            Thread thread = new Thread(() -> {
-                for (int attempt = 0; attempt < 24; attempt++) {
-                    try {
-                        Thread.sleep(500L);
-                    } catch (InterruptedException e) {
-                        return;
-                    }
-                    if (ChatRemasteredState.hasModInstalled(player.getUUID())) {
-                        return;
-                    }
-                    server.execute(() -> {
-                        ServerPlayer online = server.getPlayerList().getPlayer(player.getUUID());
-                        if (online != null && !ChatRemasteredState.hasModInstalled(online.getUUID())
-                                && ServerPlayNetworking.canSend(online, ServerHelloPacket.TYPE)) {
-                            ServerPlayNetworking.send(online, new ServerHelloPacket(ModProtocol.MOD_PROTOCOL_VERSION));
-                        }
-                    });
+            server.execute(() -> HandshakeHandler.sendInitial(player));
+
+            Thread hintThread = new Thread(() -> {
+                try {
+                    Thread.sleep(10_000L);
+                } catch (InterruptedException e) {
+                    return;
                 }
                 if (!ChatRemasteredState.hasModInstalled(player.getUUID())) {
                     server.execute(() -> {
@@ -148,8 +139,8 @@ public final class ChatRemasteredLifecycle {
                     });
                 }
             });
-            thread.setDaemon(true);
-            thread.start();
+            hintThread.setDaemon(true);
+            hintThread.start();
         });
     }
 

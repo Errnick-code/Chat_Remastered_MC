@@ -5,6 +5,7 @@ import dev.errnick.chatremastered.network.packet.ClientHelloPacket;
 import dev.errnick.chatremastered.network.packet.HandshakeErrorPacket;
 import dev.errnick.chatremastered.network.packet.PhotoDeniedPacket;
 import dev.errnick.chatremastered.network.packet.ServerConfigPacket;
+import dev.errnick.chatremastered.network.packet.ServerHelloPacket;
 import dev.errnick.chatremastered.server.ChatRemasteredState;
 import dev.errnick.chatremastered.server.config.ServerConfig;
 import dev.errnick.chatremastered.server.config.ServerConfigLoader;
@@ -17,6 +18,52 @@ import java.util.UUID;
 
 public final class HandshakeHandler {
 
+    public static String ensureToken(ServerPlayer player) {
+        String token = ChatRemasteredState.playerTokens.get(player.getUUID());
+        if (token == null) {
+            token = UUID.randomUUID().toString();
+            ChatRemasteredState.playerTokens.put(player.getUUID(), token);
+            if (!ChatRemasteredState.isPhotoBanned(player.getUUID())) {
+                ImageTcpServer.addToken(token);
+            }
+        }
+        return token;
+    }
+
+    public static void sendInitial(ServerPlayer player) {
+        if (!ServerPlayNetworking.canSend(player, ServerHelloPacket.TYPE)) {
+            return;
+        }
+        boolean first = ChatRemasteredState.modPlayers.add(player.getUUID());
+        String uploadToken = ensureToken(player);
+        ServerConfig config = ServerConfigLoader.loadOrCreate(player.level().getServer().getServerDirectory());
+        ServerPlayNetworking.send(player, new ServerHelloPacket(ModProtocol.MOD_PROTOCOL_VERSION));
+        sendConfig(player, config, uploadToken);
+        sendNotices(player);
+        if (first) {
+            System.out.println("[Chat Remastered] Image endpoint sent to " + player.getName().getString()
+                    + ": " + (config.imageHost().isBlank() ? "<auto>" : config.imageHost())
+                    + ":" + config.imagePublicPort() + " (local bind " + config.imagePort() + ")");
+        }
+    }
+
+    private static void sendConfig(ServerPlayer player, ServerConfig config, String uploadToken) {
+        ServerPlayNetworking.send(
+                player,
+                new ServerConfigPacket(config.resolution(), config.imagePublicPort(), uploadToken,
+                        config.photoCooldownSeconds(), config.gifEnabled(), config.gifMaxDim(),
+                        config.maxPhotosPerMessage(), config.imageHost())
+        );
+    }
+
+    private static void sendNotices(ServerPlayer player) {
+        if (ChatRemasteredState.isPhotoBanned(player.getUUID())) {
+            ServerPlayNetworking.send(player, new PhotoDeniedPacket("banned"));
+        } else if (ModerationActions.isEffectivelyMuted(player.getUUID())) {
+            ServerPlayNetworking.send(player, new PhotoDeniedPacket("muted"));
+        }
+    }
+
     public static void register() {
         ServerPlayNetworking.registerGlobalReceiver(ClientHelloPacket.TYPE, (payload, context) -> {
             ServerPlayer player = context.player();
@@ -25,7 +72,6 @@ public final class HandshakeHandler {
 
             boolean versionMismatch = !clientVersion.equals(ModProtocol.MOD_PROTOCOL_VERSION);
             if (versionMismatch) {
-
                 ServerPlayNetworking.send(
                         player,
                         new HandshakeErrorPacket(
@@ -40,33 +86,10 @@ public final class HandshakeHandler {
             }
 
             boolean firstHello = ChatRemasteredState.modPlayers.add(player.getUUID());
-            String uploadToken = ChatRemasteredState.playerTokens.get(player.getUUID());
-            if (uploadToken == null) {
-                uploadToken = UUID.randomUUID().toString();
-                ChatRemasteredState.playerTokens.put(player.getUUID(), uploadToken);
-                if (!ChatRemasteredState.isPhotoBanned(player.getUUID())) {
-                    ImageTcpServer.addToken(uploadToken);
-                }
-            }
-
+            String uploadToken = ensureToken(player);
             ServerConfig config = ServerConfigLoader.loadOrCreate(server.getServerDirectory());
-            ServerPlayNetworking.send(
-                    player,
-                    new ServerConfigPacket(config.resolution(), config.imagePublicPort(), uploadToken,
-                            config.photoCooldownSeconds(), config.gifEnabled(), config.gifMaxDim(),
-                            config.maxPhotosPerMessage(), config.imageHost())
-            );
-            if (firstHello) {
-                System.out.println("[Chat Remastered] Image endpoint sent to " + player.getName().getString()
-                        + ": " + (config.imageHost().isBlank() ? "<auto>" : config.imageHost())
-                        + ":" + config.imagePublicPort() + " (local bind " + config.imagePort() + ")");
-            }
-
-            if (ChatRemasteredState.isPhotoBanned(player.getUUID())) {
-                ServerPlayNetworking.send(player, new PhotoDeniedPacket("banned"));
-            } else if (ModerationActions.isEffectivelyMuted(player.getUUID())) {
-                ServerPlayNetworking.send(player, new PhotoDeniedPacket("muted"));
-            }
+            sendConfig(player, config, uploadToken);
+            sendNotices(player);
             if (firstHello) {
                 System.out.println("[Chat Remastered] Handshake complete with " + player.getName().getString()
                         + " (protocol v" + clientVersion + ")");

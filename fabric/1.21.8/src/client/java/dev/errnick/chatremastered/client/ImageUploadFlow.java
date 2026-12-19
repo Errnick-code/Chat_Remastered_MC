@@ -43,23 +43,12 @@ public final class ImageUploadFlow {
     }
 
     public static boolean canSendPhoto(Minecraft mc) {
-        if (!ChatRemasteredConfig.isHandshakeComplete() && !ChatRemasteredConfig.isHandshakeFailed()) {
-            NetworkPacketHandlers.ensureWatchdogRunning();
-        }
         if (ChatRemasteredConfig.getServerHasModVersion() == null) {
-            if (ChatRemasteredConfig.isHandshakeFailed()) {
-                stateMsg(mc, "§c", "chat-remastered.handshake_failed_photo");
-            } else {
-                stateMsg(mc, "§e", "chat-remastered.handshake_wait");
-            }
+            stateMsg(mc, "§c", "chat-remastered.no_server_mod");
             return false;
         }
         if (!ChatRemasteredConfig.isHandshakeComplete()) {
-            if (ChatRemasteredConfig.isHandshakeFailed()) {
-                stateMsg(mc, "§c", "chat-remastered.handshake_failed_photo");
-            } else {
-                stateMsg(mc, "§e", "chat-remastered.handshake_wait");
-            }
+            stateMsg(mc, "§e", "chat-remastered.handshake_wait");
             return false;
         }
         if (ChatRemasteredConfig.getBanned()) {
@@ -85,11 +74,7 @@ public final class ImageUploadFlow {
             return false;
         }
         if (ChatRemasteredConfig.getUploadToken().isEmpty()) {
-            if (ChatRemasteredConfig.isHandshakeFailed()) {
-                stateMsg(mc, "§c", "chat-remastered.handshake_failed_photo");
-            } else {
-                stateMsg(mc, "§e", "chat-remastered.handshake_wait");
-            }
+            stateMsg(mc, "§e", "chat-remastered.handshake_wait");
             return false;
         }
         if (!ChatRemasteredConfig.getServerReachable()) {

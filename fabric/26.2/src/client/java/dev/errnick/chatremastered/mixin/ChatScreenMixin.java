@@ -259,8 +259,6 @@ public class ChatScreenMixin {
     }
 
     private String getButtonHint() {
-        if (ChatRemasteredConfig.isHandshakeFailed())
-            return ChatRemasteredConfig.tr("chat-remastered.btn_no_connection");
         if (ChatRemasteredConfig.getServerHasModVersion() == null)
             return ChatRemasteredConfig.tr("chat-remastered.btn_no_server_mod");
         if (!ChatRemasteredConfig.isHandshakeComplete())
