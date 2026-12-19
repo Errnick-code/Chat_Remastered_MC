@@ -49,6 +49,7 @@ public final class NetworkPacketHandlers {
 
     private static volatile Object lastJoinHandler = null;
     private static volatile long lastHelloSentMs = 0L;
+    private static volatile Thread watchdogThread = null;
 
     private static void registerConnectionEvents() {
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
@@ -157,6 +158,13 @@ public final class NetworkPacketHandlers {
         });
     }
 
+    public static void ensureWatchdogRunning() {
+        Thread current = watchdogThread;
+        if (current == null || !current.isAlive()) {
+            startHandshakeWatchdog(ChatRemasteredConfig.getSessionGeneration());
+        }
+    }
+
     private static void startHandshakeWatchdog(int generation) {
         Thread thread = new Thread(() -> {
             boolean everCouldSend = false;
@@ -167,12 +175,13 @@ public final class NetworkPacketHandlers {
                 } catch (InterruptedException e) {
                     return;
                 }
+                try {
                 if (generation != ChatRemasteredConfig.getSessionGeneration()) {
                     return;
                 }
                 Minecraft mc = Minecraft.getInstance();
-                if (mc.getConnection() == null) {
-                    return;
+                if (mc == null || mc.getConnection() == null) {
+                    continue;
                 }
                 if (ChatRemasteredConfig.isHandshakeComplete()
                         || ChatRemasteredConfig.isHandshakeIncompatible()
@@ -198,9 +207,13 @@ public final class NetworkPacketHandlers {
                     continue;
                 }
                 mc.execute(() -> sendHello(generation));
+                } catch (Throwable t) {
+                    System.out.println("[Chat Remastered] Watchdog iteration failed: " + t);
+                }
             }
         });
         thread.setDaemon(true);
+        watchdogThread = thread;
         thread.start();
     }
 

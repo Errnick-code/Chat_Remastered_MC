@@ -43,6 +43,9 @@ public final class ImageUploadFlow {
     }
 
     public static boolean canSendPhoto(Minecraft mc) {
+        if (!ChatRemasteredConfig.isHandshakeComplete() && !ChatRemasteredConfig.isHandshakeFailed()) {
+            NetworkPacketHandlers.ensureWatchdogRunning();
+        }
         if (ChatRemasteredConfig.getServerHasModVersion() == null) {
             if (ChatRemasteredConfig.isHandshakeFailed()) {
                 stateMsg(mc, "§c", "chat-remastered.handshake_failed_photo");
